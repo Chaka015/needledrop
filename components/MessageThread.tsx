@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useVisiblePolling } from "@/lib/useVisiblePolling";
 
 const C = {
   surface:       "var(--skin-surface)",
@@ -36,17 +37,15 @@ export default function MessageThread({ initialMessages, otherUsername }: Props)
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Poll for new messages every 5 seconds
-  useEffect(() => {
-    const id = setInterval(async () => {
-      const res = await fetch(`/api/messages/${otherUsername}`);
-      if (res.ok) {
-        const data = await res.json();
-        setMessages(data.messages);
-      }
-    }, 5000);
-    return () => clearInterval(id);
-  }, [otherUsername]);
+  // Check for new messages every 15 seconds, only while the tab is in view
+  // and the person is active, so the database can sleep otherwise.
+  useVisiblePolling(async () => {
+    const res = await fetch(`/api/messages/${otherUsername}`);
+    if (res.ok) {
+      const data = await res.json();
+      setMessages(data.messages);
+    }
+  }, 15_000);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
