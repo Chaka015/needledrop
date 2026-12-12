@@ -20,6 +20,7 @@ import ProfileShareLink from "@/components/ProfileShareLink";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { getSkin, skinToVars } from "@/lib/skins";
 import { refreshNowPlaying, type NowPlayingInfo } from "@/lib/spotify-server";
+import { SPOTIFY_ENABLED } from "@/lib/features";
 
 interface ProfilePageProps {
   params: Promise<{ username: string }>;
@@ -154,7 +155,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   // Server-side: check Spotify currently-playing (skipped when a physical spin
   // from the last hour wins, cached for 60s) so the profile reflects the live track.
   let nowPlaying: NowPlayingInfo | null = null;
-  if (user.spotifyConnected) {
+  if (SPOTIFY_ENABLED && user.spotifyConnected) {
     try { nowPlaying = await refreshNowPlaying(user.id); } catch { /* Spotify unreachable */ }
   }
 
