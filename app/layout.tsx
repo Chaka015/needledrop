@@ -6,6 +6,7 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import Navbar from "@/components/Navbar";
 import SpotifyAutoSync from "@/components/SpotifyAutoSync";
+import { SPOTIFY_ENABLED } from "@/lib/features";
 import RegisterSW from "@/components/RegisterSW";
 import { SITE_URL } from "@/lib/site";
 import { getSkin, skinToVars } from "@/lib/skins";
@@ -82,7 +83,7 @@ export default async function RootLayout({
       avatarUrl = user.avatarUrl ?? null;
       userSkin = user.skin ?? null;
 
-      if (user.spotifyConnected) {
+      if (SPOTIFY_ENABLED && user.spotifyConnected) {
         spotifyConnected = true;
         const fifteenMinAgo = new Date(Date.now() - 15 * 60 * 1000);
         shouldSpotifySync = !user.spotifyLastSyncedAt || user.spotifyLastSyncedAt < fifteenMinAgo;
@@ -121,7 +122,9 @@ export default async function RootLayout({
             nowSpinning={nowSpinning}
             spotifyConnected={spotifyConnected}
           />
-          <SpotifyAutoSync shouldSync={shouldSpotifySync} spotifyConnected={spotifyConnected} />
+          {SPOTIFY_ENABLED && (
+            <SpotifyAutoSync shouldSync={shouldSpotifySync} spotifyConnected={spotifyConnected} />
+          )}
           <RegisterSW />
           {children}
         </body>

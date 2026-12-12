@@ -20,6 +20,25 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Environment variables
+
+Copy `.env.example` to `.env.local` and fill in the values. Never commit real values: this repo is public.
+
+## Development database (keep it separate from production)
+
+NeedleDrop's live database is on Neon's free plan, which gives each project 100 compute hours a month. When a project runs out, Neon suspends it until the next month and the live site can't reach its data. That happened in June and July 2026.
+
+The database only sleeps after 5 minutes with no queries, so anything that keeps querying it (a dev server, Prisma Studio, a tab left open) uses up those hours. To keep development from eating into the live site's allowance:
+
+1. In the Neon console, create a second project, e.g. `needledrop-dev`. It gets its own 100 hours.
+2. Copy its **pooled** connection string into `DATABASE_URL` and its **direct** connection string into `DIRECT_URL` in your local `.env.local`.
+3. Create the tables in it: `npx prisma migrate deploy`
+4. Keep the production connection strings only in Vercel's Environment Variables, not in your local env files.
+
+Before running `npx prisma migrate dev`, Prisma Studio or any script in `scripts/`, check that `DATABASE_URL` points at the dev project.
+
+The app also pauses its background checks (Spotify now playing, message threads) while a tab is hidden or nobody has touched it for 10 minutes. See `lib/useVisiblePolling.ts`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

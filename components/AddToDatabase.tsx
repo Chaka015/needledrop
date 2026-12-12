@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { SPOTIFY_ENABLED } from "@/lib/features";
 
 const C = {
   bg:            "var(--skin-bg)",
@@ -81,16 +82,18 @@ export default function AddToDatabase({ onClose, initialQuery }: Props) {
   }, []);
 
   async function runSearch(q: string) {
-    const spotifyRes = await fetch(`/api/spotify/search?q=${encodeURIComponent(q)}`);
-    const spotifyData = await spotifyRes.json();
-    const spotifyResults: SpotifyResult[] = (spotifyData.results ?? []).map((r: Omit<SpotifyResult, "_source">) => ({
-      ...r,
-      _source: "spotify" as const,
-    }));
-    if (spotifyResults.length > 0) {
-      setResults(spotifyResults);
-      setSearching(false);
-      return;
+    if (SPOTIFY_ENABLED) {
+      const spotifyRes = await fetch(`/api/spotify/search?q=${encodeURIComponent(q)}`);
+      const spotifyData = await spotifyRes.json();
+      const spotifyResults: SpotifyResult[] = (spotifyData.results ?? []).map((r: Omit<SpotifyResult, "_source">) => ({
+        ...r,
+        _source: "spotify" as const,
+      }));
+      if (spotifyResults.length > 0) {
+        setResults(spotifyResults);
+        setSearching(false);
+        return;
+      }
     }
     const mbRes = await fetch(`/api/musicbrainz?q=${encodeURIComponent(q)}`);
     const mbData = await mbRes.json();
@@ -115,18 +118,20 @@ export default function AddToDatabase({ onClose, initialQuery }: Props) {
     if (!q.trim()) { setResults([]); setSearching(false); return; }
     setSearching(true);
     searchTimeout.current = setTimeout(async () => {
-      // Try Spotify first
-      const spotifyRes = await fetch(`/api/spotify/search?q=${encodeURIComponent(q)}`);
-      const spotifyData = await spotifyRes.json();
-      const spotifyResults: SpotifyResult[] = (spotifyData.results ?? []).map((r: Omit<SpotifyResult, "_source">) => ({
-        ...r,
-        _source: "spotify" as const,
-      }));
+      // Try Spotify first (when the Spotify integration is switched on)
+      if (SPOTIFY_ENABLED) {
+        const spotifyRes = await fetch(`/api/spotify/search?q=${encodeURIComponent(q)}`);
+        const spotifyData = await spotifyRes.json();
+        const spotifyResults: SpotifyResult[] = (spotifyData.results ?? []).map((r: Omit<SpotifyResult, "_source">) => ({
+          ...r,
+          _source: "spotify" as const,
+        }));
 
-      if (spotifyResults.length > 0) {
-        setResults(spotifyResults);
-        setSearching(false);
-        return;
+        if (spotifyResults.length > 0) {
+          setResults(spotifyResults);
+          setSearching(false);
+          return;
+        }
       }
 
       // Fallback to MusicBrainz
@@ -345,7 +350,7 @@ export default function AddToDatabase({ onClose, initialQuery }: Props) {
                 type="text"
                 value={query}
                 onChange={handleQueryChange}
-                placeholder="Search Spotify or MusicBrainz..."
+                placeholder={SPOTIFY_ENABLED ? "Search Spotify or MusicBrainz..." : "Search MusicBrainz..."}
                 autoFocus
                 className="w-full text-sm px-3 py-2.5 outline-none transition-colors duration-100 mb-4"
                 style={{ backgroundColor: C.surfaceRaised, border: `1px solid ${C.border}`, color: C.text, borderRadius: 0 }}
@@ -361,7 +366,7 @@ export default function AddToDatabase({ onClose, initialQuery }: Props) {
               )}
               {!searching && !query && (
                 <p className="text-xs font-mono text-center py-6" style={{ color: C.subtle }}>
-                  Searches Spotify first, falls back to MusicBrainz.
+                  {SPOTIFY_ENABLED ? "Searches Spotify first, falls back to MusicBrainz." : "Searches MusicBrainz."}
                 </p>
               )}
 

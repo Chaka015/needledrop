@@ -6,6 +6,7 @@ import Link from "next/link";
 import LogListenModal from "./LogListenModal";
 import BarcodeScanner from "./BarcodeScanner";
 import { FanRow, type SearchFan } from "./SearchDropdown";
+import { SPOTIFY_ENABLED } from "@/lib/features";
 
 const C = {
   bg:            "var(--skin-bg)",
@@ -103,9 +104,11 @@ export default function NowSpinningModal({ onClose, onSuccess, startInScanMode =
     fetch("/api/collection")
       .then((r) => r.json())
       .then((data) => { setCollection(data.items ?? []); setCollectionLoading(false); });
-    fetch("/api/spotify/recent")
-      .then((r) => r.json())
-      .then((data) => setSpotifyRecent(data.tracks ?? []));
+    if (SPOTIFY_ENABLED) {
+      fetch("/api/spotify/recent")
+        .then((r) => r.json())
+        .then((data) => setSpotifyRecent(data.tracks ?? []));
+    }
   }, []);
 
   // MusicBrainz search for streaming tab

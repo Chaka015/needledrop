@@ -44,3 +44,5 @@ next-env.d.ts
 
 # clerk configuration (can include secrets)
 /.clerk/
+# ...but keep the template that lists which variables are needed (no values)
+!.env.example
