@@ -1,8 +1,13 @@
+import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
 const MB_HEADERS = { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" };
 
 export async function GET(req: Request) {
+  // Signed-in fans only: this route spends NeedleDrop's shared API quota.
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { searchParams } = new URL(req.url);
 
   // Artist tags lookup: ?mbid=xxx returns top genre tags for the artist

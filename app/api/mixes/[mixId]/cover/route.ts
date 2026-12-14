@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { put } from "@vercel/blob";
 import { NextResponse } from "next/server";
+import { checkImageUpload } from "@/lib/upload";
 
 interface Params { params: Promise<{ mixId: string }> }
 
@@ -18,10 +19,13 @@ export async function POST(req: Request, { params }: Params) {
   if (mix.user.clerkId !== clerkId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const formData = await req.formData();
-  const file = formData.get("file") as File;
-  if (!file) return NextResponse.json({ error: "No file" }, { status: 400 });
+  const checked = checkImageUpload(formData.get("file"));
+  if ("error" in checked) return NextResponse.json({ error: checked.error }, { status: 400 });
 
-  const blob = await put(`mix-covers/${mixId}-${Date.now()}`, file, { access: "public" });
+  const blob = await put(`mix-covers/${mixId}-${Date.now()}.${checked.ext}`, checked.file, {
+    access: "public",
+    contentType: checked.file.type,
+  });
 
   await prisma.mix.update({ where: { id: mixId }, data: { coverUrl: blob.url } });
 

@@ -58,7 +58,7 @@ export default async function ArtistPage({ params }: Props) {
             <div className="ms-bar hot">Artist not found</div>
             <div className="ms-pad" style={{ textAlign: "center", padding: 32 }}>
               <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.6, margin: "0 0 20px" }}>
-                MusicBrainz couldn't return data for this artist. This is usually a temporary rate-limit — try refreshing.
+                MusicBrainz couldn&apos;t return data for this artist. This is usually a temporary rate-limit — try refreshing.
               </p>
               <p className="ms-time" style={{ marginBottom: 20 }}>MBID: {mbid}</p>
               <Link href="/activity" className="ms-btn" style={{ textDecoration: "none" }}>← Back to E-Zine</Link>

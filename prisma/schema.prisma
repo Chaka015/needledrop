@@ -56,6 +56,9 @@ model Message {
   createdAt DateTime @default(now())
   from      User     @relation("MessageFrom", fields: [fromId], references: [id])
   to        User     @relation("MessageTo", fields: [toId], references: [id])
+
+  @@index([toId, read])
+  @@index([fromId, toId, createdAt])
 }
 
 model Notification {
@@ -69,6 +72,8 @@ model Notification {
   createdAt DateTime @default(now())
   url       String?
   user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, read, createdAt])
 }
 
 model Album {
@@ -106,6 +111,7 @@ model Spin {
   user      User         @relation(fields: [userId], references: [id])
 
   @@unique([userId, logId])
+  @@index([logId])
 }
 
 model Collection {
@@ -121,6 +127,7 @@ model Collection {
   user             User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, albumId])
+  @@index([albumId])
 }
 
 model ListeningLog {
@@ -132,12 +139,16 @@ model ListeningLog {
   format       String?
   playedAt     DateTime @default(now())
   source       String   @default("physical")
-  autoImported Boolean   @default(false)
-  userDeleted  Boolean   @default(false)
+  autoImported Boolean  @default(false)
+  userDeleted  Boolean  @default(false)
   durationMs   BigInt?
   album        Album    @relation(fields: [albumId], references: [id])
   user         User     @relation(fields: [userId], references: [id])
   spins        Spin[]
+
+  @@index([userId, playedAt])
+  @@index([albumId, playedAt])
+  @@index([playedAt])
 }
 
 model Wantlist {
@@ -149,6 +160,7 @@ model Wantlist {
   user    User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, albumId])
+  @@index([albumId])
 }
 
 model Follow {
@@ -160,6 +172,7 @@ model Follow {
   following   User     @relation("following", fields: [followingId], references: [id])
 
   @@unique([followerId, followingId])
+  @@index([followingId])
 }
 
 model AudioSetup {
@@ -183,6 +196,8 @@ model Mix {
   isPublic    Boolean   @default(true)
   user        User      @relation(fields: [userId], references: [id])
   items       MixItem[]
+
+  @@index([userId])
 }
 
 model MixItem {
@@ -196,6 +211,7 @@ model MixItem {
 
   @@unique([mixId, albumId])
   @@unique([mixId, position])
+  @@index([albumId])
 }
 
 model AlbumComment {
@@ -212,6 +228,8 @@ model AlbumComment {
   replies     AlbumComment[] @relation("CommentReplies")
   user        User           @relation(fields: [userId], references: [id])
   CommentSpin CommentSpin[]
+
+  @@index([albumId, createdAt])
 }
 
 model ShowAttendance {

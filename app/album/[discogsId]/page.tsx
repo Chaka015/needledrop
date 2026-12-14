@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
+import { SPOTIFY_ENABLED } from "@/lib/features";
 import Image from "next/image";
 import Link from "next/link";
 import AlbumActions from "@/components/AlbumActions";
@@ -284,7 +285,7 @@ async function ensureDiscogsAlbum(discogsId: string): Promise<void> {
 // "Artist Title" string — just enough to pre-fill and auto-run the
 // AddToDatabase modal's search so a fan isn't stuck typing in a query by hand.
 async function deriveSearchQuery(discogsId: string): Promise<string> {
-  if (discogsId.toLowerCase().startsWith("spotify:album:")) {
+  if (SPOTIFY_ENABLED && discogsId.toLowerCase().startsWith("spotify:album:")) {
     const spotifyId = discogsId.slice("spotify:album:".length);
     try {
       const clientId     = process.env.SPOTIFY_CLIENT_ID;
@@ -402,8 +403,9 @@ export default async function AlbumPage({ params, searchParams }: Props) {
     }) ?? null;
   }
 
-  // Case-insensitive fallback — handles SPOTIFY:ALBUM: vs spotify:album: mismatch
-  if (!album) {
+  // Case-insensitive fallback — handles SPOTIFY:ALBUM: vs spotify:album: mismatch.
+  // Numeric Discogs IDs have no case, so they skip this (it can't use the index).
+  if (!album && !/^\d+$/.test(discogsId)) {
     album = await prisma.album.findFirst({
       where: { discogsId: { equals: discogsId, mode: "insensitive" } },
       include: ALBUM_INCLUDES,
@@ -411,7 +413,7 @@ export default async function AlbumPage({ params, searchParams }: Props) {
   }
 
   // Self-heal for spotify: fetch from Spotify API and upsert, then retry.
-  if (!album && discogsId.toLowerCase().startsWith("spotify:album:")) {
+  if (!album && SPOTIFY_ENABLED && discogsId.toLowerCase().startsWith("spotify:album:")) {
     await ensureSpotifyAlbum(discogsId);
     album = await prisma.album.findUnique({
       where: { discogsId },
@@ -436,24 +438,6 @@ export default async function AlbumPage({ params, searchParams }: Props) {
     await ensureDiscogsAlbum(discogsId);
     album = await prisma.album.findUnique({
       where: { discogsId },
-      include: ALBUM_INCLUDES,
-    }) ?? null;
-  }
-
-  // Final retry with backoff — catches transient Neon connection misses on
-  // any ID type, including spotify:album: records already in the DB.
-  if (!album) {
-    await new Promise((r) => setTimeout(r, 600));
-    album = await prisma.album.findFirst({
-      where: { discogsId: { equals: discogsId, mode: "insensitive" } },
-      include: ALBUM_INCLUDES,
-    }) ?? null;
-  }
-
-  if (!album) {
-    await new Promise((r) => setTimeout(r, 1200));
-    album = await prisma.album.findFirst({
-      where: { discogsId: { equals: discogsId, mode: "insensitive" } },
       include: ALBUM_INCLUDES,
     }) ?? null;
   }

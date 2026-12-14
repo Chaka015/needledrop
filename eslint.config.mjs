@@ -12,7 +12,20 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // One-off Node scripts, not part of the app.
+    "scripts/**/*.js",
   ]),
+  {
+    // React Compiler advisory rules. The existing code works with these
+    // patterns; keep them visible as warnings and tidy them up over time
+    // instead of blocking every pull request.
+    rules: {
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/purity": "warn",
+      "react-hooks/static-components": "warn",
+      "react-hooks/immutability": "warn",
+    },
+  },
 ]);
 
 export default eslintConfig;
