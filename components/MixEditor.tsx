@@ -41,6 +41,7 @@ export default function MixEditor({ mixId, username, isPublic: initialIsPublic, 
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [coverUrl, setCoverUrl] = useState(currentCoverUrl ?? null);
 
   useEffect(() => {
@@ -93,6 +94,7 @@ export default function MixEditor({ mixId, username, isPublic: initialIsPublic, 
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
+    setUploadError(null);
     const fd = new FormData();
     fd.append("file", file);
     const res = await fetch(`/api/mixes/${mixId}/cover`, { method: "POST", body: fd });
@@ -100,6 +102,9 @@ export default function MixEditor({ mixId, username, isPublic: initialIsPublic, 
       const data = await res.json();
       setCoverUrl(data.url);
       router.refresh();
+    } else {
+      const data = await res.json().catch(() => null);
+      setUploadError(data?.error ?? "Upload failed.");
     }
     setUploading(false);
     e.target.value = "";
@@ -142,8 +147,11 @@ export default function MixEditor({ mixId, username, isPublic: initialIsPublic, 
           onMouseEnter={(e) => !uploading && ((e.currentTarget as HTMLLabelElement).style.color = C.text)}
           onMouseLeave={(e) => ((e.currentTarget as HTMLLabelElement).style.color = C.muted)}>
           {uploading ? "UPLOADING…" : coverUrl ? "CHANGE COVER" : "◎ UPLOAD COVER"}
-          <input type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} disabled={uploading} />
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={handleCoverUpload} disabled={uploading} />
         </label>
+        {uploadError && (
+          <span className="self-center text-xs font-mono" style={{ color: C.muted }}>{uploadError}</span>
+        )}
         {coverUrl && (
           <button
             onClick={handleRemoveCover}

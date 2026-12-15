@@ -270,7 +270,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
               <div className="ms-idcard-body">
               <div className="ms-pad ms-idcard-text" style={{ paddingBottom: 8 }}>
                 <div className="ms-prof-name">{user.username}</div>
-                {user.bio && <div className="ms-mood"><b>"{user.bio}"</b></div>}
+                {user.bio && <div className="ms-mood"><b>&ldquo;{user.bio}&rdquo;</b></div>}
               </div>
 
               {/* Contact buttons */}

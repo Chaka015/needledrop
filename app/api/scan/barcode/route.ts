@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import type { DiscogsSearchResult } from "@/lib/discogs";
 
 interface Candidate {
   releaseId: string;
@@ -16,7 +17,7 @@ interface Candidate {
 
 class DiscogsError extends Error {}
 
-async function searchDiscogs(barcode: string, token: string): Promise<any[]> {
+async function searchDiscogs(barcode: string, token: string): Promise<DiscogsSearchResult[]> {
   const res = await fetch(
     `https://api.discogs.com/database/search?barcode=${encodeURIComponent(barcode)}&type=release&per_page=25`,
     {
@@ -31,7 +32,7 @@ async function searchDiscogs(barcode: string, token: string): Promise<any[]> {
   return Array.isArray(data.results) ? data.results : [];
 }
 
-function toCandidate(item: any): Candidate {
+function toCandidate(item: DiscogsSearchResult): Candidate {
   const fullTitle: string = item.title ?? "";
   const [artistPart, ...titleParts] = fullTitle.split(" - ");
   const masterId = item.master_id ? String(item.master_id) : null;
@@ -70,7 +71,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ owned: null, candidates: [], error: "Missing Discogs token" }, { status: 502 });
   }
 
-  let results: any[];
+  let results: DiscogsSearchResult[];
   try {
     results = await searchDiscogs(code, token);
     if (results.length === 0) {

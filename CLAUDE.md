@@ -1,5 +1,12 @@
 # NeedleDrop — Design System & Product Guide
 
+> **Source of truth:** NeedleDrop's docs live in Google Drive, starting at
+> [00 Start here](https://docs.google.com/document/d/1_150OwpGHsMBwlqa0K_Fzos9KvyCGwuFaAlXbDWXqeg/edit)
+> (product, roadmap, architecture, workflow, design system, decision log, runbook).
+> Where this file and those docs disagree, the docs win and this file gets updated.
+> Known gap: the colour and type sections below describe the older dark "Analog Warmth"
+> look; the live site uses the cream zine skin in `app/globals.css` (see the Drive design system doc).
+
 ## Identity
 NeedleDrop is a music logging and collection platform. The UI should feel like a well-organized record store — warm, purposeful, and slightly technical. Album artwork is always the star; the interface exists to frame it, not compete with it.
 
@@ -57,11 +64,10 @@ NeedleDrop is a love letter to music. Every feature decision should pass this te
 - Streaming listens logged separately, don't count toward "Records" stat
 - Streaming logs show service icon (▶) instead of format (Vinyl/CD)
 
-#### 2. Spotify OAuth Integration
-- Fans can connect Spotify account in settings
-- Auto-log recent plays in background (daily cron or on login)
-- Streaming logs marked distinctly, don't inflate collection count
-- Goal: frictionless streaming logging without competing with Spotify
+#### 2. ~~Spotify OAuth Integration~~ (not a priority, switched off Dec 2026)
+- Spotify is hidden behind `NEXT_PUBLIC_SPOTIFY_ENABLED` (default off, see `lib/features.ts`). With the flag off, the `/api/spotify/*` and `/api/auth/spotify/*` routes return 404.
+- Reason: NeedleDrop shouldn't favour one streaming service while others can't be connected.
+- The code, routes and database fields stay in place, so restoring it is one env var. Don't build new Spotify features.
 
 #### 3. Mixes Feature
 - Fans can create curated lists of 5-50 albums called "Mixes"
@@ -303,7 +309,7 @@ Physical listening is intentional and ritualistic — it should be treated diffe
 - **Physical** (vinyl, CD, cassette): manual, intentional, logged via "What are you spinning?"
 - **Digital** (Spotify, Apple Music, Tidal, etc.): automated, pulled via OAuth, runs in background
 - Both appear in the listening log but are visually distinguished by format
-- Goal: support any streaming service via OAuth, not just Spotify
+- Goal: support any streaming service via OAuth, not just Spotify (none are connected for now; Spotify is switched off)
 
 ### Social Live Feed Vision
 - Activity feed showing notable actions: listens, adds, features, follows
@@ -361,7 +367,7 @@ NeedleDrop has its own vocabulary. Never use generic tech/social media terms. Al
 - **Styling**: Tailwind CSS 4, CSS variables for skins
 - **Database**: PostgreSQL (Neon), Prisma 5.22
 - **Auth**: Clerk
-- **APIs**: Discogs, MusicBrainz, Spotify, NewsAPI, Setlist.fm, Bandsintown
+- **APIs**: Discogs, MusicBrainz, NewsAPI (live); Setlist.fm, Bandsintown (pending); Spotify (switched off)
 - **Deployment**: Vercel
 - **Storage**: Vercel Blob
 

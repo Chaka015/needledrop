@@ -56,7 +56,7 @@ export default function OnboardingPage() {
       <div className="w-full max-w-sm">
         <h1 className="text-2xl font-bold mb-1" style={{ color: C.text }}>Pick your username</h1>
         <p className="text-sm font-mono mb-8" style={{ color: C.muted }}>
-          This is how you'll appear on NeedleDrop.
+          This is how you&apos;ll appear on NeedleDrop.
         </p>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
