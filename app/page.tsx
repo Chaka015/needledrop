@@ -1,289 +1,314 @@
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SignInButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { daysAgo, getHotRightNow, hoursAgo, physicalSpinWhere } from "@/lib/hot";
 
-const C = {
-  bg: "#2D2926",
-  surface: "#3D3834",
-  surfaceRaised: "#4A4540",
-  border: "#524D48",
-  text: "#F7F1E3",
-  muted: "#A89F94",
-  subtle: "#6B6560",
-  accent: "#E67E22",
+// Logged-out landing page. Signed-in fans are sent to their profile.
+
+const LATEST_COUNT = 10;
+const ON_AIR_COUNT = 5;
+const MIX_COUNT = 3;
+
+function timeAgo(date: Date): string {
+  const mins = Math.max(1, Math.round((Date.now() - date.getTime()) / 60000));
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.round(hrs / 24)}d ago`;
+}
+
+function albumHref(discogsId: string) {
+  return `/album/${encodeURIComponent(discogsId)}`;
+}
+
+function Cover({ url, title, size }: { url: string | null; title: string; size?: number }) {
+  const box = size
+    ? { width: size, height: size, flexShrink: 0 }
+    : { width: "100%", aspectRatio: "1 / 1" };
+  return (
+    <div className="nd-cover" style={box}>
+      {url ? (
+        <Image src={url} alt={title} fill sizes={size ? `${size}px` : "(max-width: 600px) 50vw, 220px"} className="object-cover" unoptimized />
+      ) : null}
+    </div>
+  );
+}
+
+type OnAirRow = {
+  key: string;
+  username: string;
+  album: { title: string; artist: string; coverUrl: string | null; discogsId: string } | null;
+  format: string | null;
+  at: Date;
 };
+
+async function getOnAir(): Promise<{ live: boolean; rows: OnAirRow[] }> {
+  // Fans who set Now Spinning in the last hour
+  const liveUsers = await prisma.user.findMany({
+    where: { nowSpinning: { not: null }, nowSpinningAt: { gte: hoursAgo(1) } },
+    orderBy: { nowSpinningAt: "desc" },
+    select: { id: true, username: true, nowSpinning: true, nowSpinningAt: true },
+    take: ON_AIR_COUNT,
+  });
+
+  if (liveUsers.length > 0) {
+    const albums = await prisma.album.findMany({
+      where: { id: { in: liveUsers.map((u) => u.nowSpinning!) } },
+      select: { id: true, title: true, artist: true, coverUrl: true, discogsId: true },
+    });
+    const byId = new Map(albums.map((a) => [a.id, a]));
+    return {
+      live: true,
+      rows: liveUsers.map((u) => ({
+        key: u.id,
+        username: u.username,
+        album: byId.get(u.nowSpinning!) ?? null,
+        format: null,
+        at: u.nowSpinningAt!,
+      })),
+    };
+  }
+
+  // Nobody on air: fall back to the last 24 hours of physical spins, one per fan
+  const recent = await prisma.listeningLog.findMany({
+    where: { ...physicalSpinWhere, playedAt: { gte: hoursAgo(24) } },
+    orderBy: { playedAt: "desc" },
+    take: 30,
+    select: {
+      id: true,
+      userId: true,
+      format: true,
+      playedAt: true,
+      user: { select: { username: true } },
+      album: { select: { title: true, artist: true, coverUrl: true, discogsId: true } },
+    },
+  });
+  const seen = new Set<string>();
+  const rows: OnAirRow[] = [];
+  for (const l of recent) {
+    if (seen.has(l.userId)) continue;
+    seen.add(l.userId);
+    rows.push({ key: l.id, username: l.user.username, album: l.album, format: l.format, at: l.playedAt });
+    if (rows.length === ON_AIR_COUNT) break;
+  }
+  return { live: false, rows };
+}
 
 export default async function Home() {
   const { userId: clerkId } = await auth();
-
-  let username: string | null = null;
   if (clerkId) {
-    const user = await prisma.user.findUnique({
-      where: { clerkId },
-      select: { username: true },
-    });
-    username = user?.username ?? null;
-    if (username) {
-      redirect(`/${username}`);
-    }
+    const user = await prisma.user.findUnique({ where: { clerkId }, select: { username: true } });
+    if (user?.username) redirect(`/${user.username}`);
   }
 
-  // Community data for logged-out landing page
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-  const sixtyMinutesAgo = new Date(Date.now() - 60 * 60 * 1000);
-
-  const [latestAdded, popularAlbums, featuredMixes, liveNow] = await Promise.all([
-    // Latest additions to any collection in last 7 days
+  const [latest, hot, mixes, onAir] = await Promise.all([
+    // Latest drops: records added to any collection in the last 7 days
     prisma.collection.findMany({
-      where: { addedAt: { gte: sevenDaysAgo } },
+      where: { addedAt: { gte: daysAgo(7) } },
       orderBy: { addedAt: "desc" },
-      take: 8,
-      include: { album: true, user: { select: { username: true } } },
+      take: LATEST_COUNT,
       distinct: ["albumId"],
+      select: {
+        id: true,
+        addedAt: true,
+        user: { select: { username: true } },
+        album: { select: { title: true, artist: true, coverUrl: true, discogsId: true } },
+      },
     }),
-    // Most popular: albums with most collection adds in last 7 days
-    prisma.collection.groupBy({
-      by: ["albumId"],
-      where: { addedAt: { gte: sevenDaysAgo } },
-      _count: { albumId: true },
-      orderBy: { _count: { albumId: "desc" } },
-      take: 8,
-    }),
-    // Top mixes by item count
+    getHotRightNow({ limit: 5, minSpins: 2 }),
+    // Featured mixes: recently updated public mixes that have records in them
     prisma.mix.findMany({
-      where: { isPublic: true },
+      where: { isPublic: true, items: { some: {} } },
       orderBy: { updatedAt: "desc" },
-      take: 4,
-      include: {
+      take: MIX_COUNT,
+      select: {
+        id: true,
+        title: true,
+        description: true,
         user: { select: { username: true } },
         items: {
           take: 4,
           orderBy: { position: "asc" },
-          include: { album: { select: { coverUrl: true } } },
+          select: { album: { select: { coverUrl: true, title: true } } },
         },
         _count: { select: { items: true } },
       },
     }),
-    // Live now: users spinning within last 60 min
-    prisma.user.findMany({
-      where: { nowSpinning: { not: null }, nowSpinningAt: { gte: sixtyMinutesAgo } },
-      select: { username: true, avatarUrl: true, nowSpinning: true },
-      take: 12,
-    }),
+    getOnAir(),
   ]);
 
-  // Resolve popular album details
-  const popularAlbumIds = popularAlbums.map((p) => p.albumId);
-  const popularAlbumDetails = await prisma.album.findMany({
-    where: { id: { in: popularAlbumIds } },
-  });
-  const popularWithCount = popularAlbums.map((p) => ({
-    album: popularAlbumDetails.find((a) => a.id === p.albumId)!,
-    count: p._count.albumId,
-  })).filter((p) => p.album);
-
-  // Resolve live-now album details
-  const liveNowAlbumIds = liveNow.map((u) => u.nowSpinning!);
-  const liveNowAlbums = await prisma.album.findMany({
-    where: { id: { in: liveNowAlbumIds } },
-    select: { id: true, title: true, artist: true },
-  });
-  const liveWithAlbum = liveNow.map((u) => ({
-    user: u,
-    album: liveNowAlbums.find((a) => a.id === u.nowSpinning) ?? null,
-  }));
-
   return (
-    <div className="min-h-screen font-sans" style={{ backgroundColor: C.bg, color: C.text }}>
-
+    <div className="nd-land">
       {/* Hero */}
-      <div className="max-w-6xl mx-auto px-6 py-20 flex flex-col md:flex-row items-center gap-12">
-        <div className="flex-1 text-center md:text-left">
-          <p className="text-xs font-mono uppercase tracking-widest mb-4" style={{ color: C.subtle }}>
-            For record collectors
-          </p>
-          <h1 className="text-5xl md:text-6xl font-bold tracking-tight leading-tight mb-4" style={{ color: C.text }}>
-            Needle<span style={{ color: C.accent }}>Drop</span>
+      <section className="nd-land-hero">
+        <div className="nd-land-hero-copy">
+          <div className="ms-label" style={{ color: "var(--skin-muted)", fontSize: 12 }}>{"// For people who own their music"}</div>
+          <h1 className="nd-land-h1">
+            The social network for <em>record collectors.</em>
           </h1>
-          <p className="text-lg mb-2" style={{ color: C.muted }}>
-            The social network for record collectors.
+          <p className="nd-land-lede">
+            Log every spin, put your shelves on show, and dig through other fans&apos; crates.
+            Vinyl, CD and cassette come first here. No algorithm, just people with good taste.
           </p>
-          <p className="text-sm mb-8 max-w-md" style={{ color: C.subtle }}>
-            Log what you&apos;re spinning, build your collection, discover what others are playing.
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+            <Link href="/sign-up" className="ms-btn fill nd-cta">Start collecting</Link>
+            <Link href="#latest" className="ms-btn nd-cta-ghost">Look around first</Link>
+          </div>
+          <p style={{ margin: 0, fontSize: 13, color: "var(--skin-muted)" }}>
+            Free. Bring your collection over from Discogs in one step.
           </p>
-          <SignInButton mode="modal">
-            <button
-              className="hover-accent-bg px-8 py-3 text-sm font-medium"
-              style={{ color: C.text, borderRadius: 4 }}>
-              Start collecting →
-            </button>
-          </SignInButton>
         </div>
 
-        <div className="shrink-0">
-          <Image
-            src="/nd_splashpage.png"
-            alt="NeedleDrop"
-            width={260}
-            height={260}
-            priority
-            className="opacity-90"
-          />
+        {onAir.rows.length > 0 && (
+          <div className="ms-box nd-land-onair">
+            <div className="ms-bar">
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flex: 1 }}>
+                {onAir.live ? "On air now" : "Recently spun"}
+                {onAir.live && <span className="ms-onair"><span className="d" /></span>}
+              </span>
+              <span style={{ fontWeight: 400 }}>{onAir.live ? "Last hour" : "Last 24 hours"}</span>
+            </div>
+            {onAir.rows.map((r) => (
+              <Link key={r.key} href={`/${r.username}`} className="ms-rail-row" style={{ textDecoration: "none" }}>
+                <Cover url={r.album?.coverUrl ?? null} title={r.album?.title ?? ""} size={48} />
+                <div style={{ flex: 1 }}>
+                  <div className="nm nd-serif" style={{ fontSize: 16, fontWeight: 600 }}>{r.album?.title ?? "Spinning now"}</div>
+                  <div className="sub">
+                    {r.album ? `${r.album.artist} · ` : ""}<b style={{ color: "var(--skin-text)" }}>{r.username}</b>
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
+                  {r.format && <span className="ms-fmt" style={{ fontSize: 12 }}>{r.format}</span>}
+                  <span className="ms-time" style={{ fontSize: 12, color: "var(--skin-muted)" }}>{timeAgo(r.at)}</span>
+                </div>
+              </Link>
+            ))}
+            <div style={{ padding: "12px 14px", fontSize: 13, color: "var(--skin-muted)" }}>
+              Fans set Now Spinning when the needle drops.
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* How it works */}
+      <section className="nd-land-section" style={{ paddingTop: 0 }}>
+        <div className="ms-box nd-land-steps">
+          <div>
+            <div className="ms-label" style={{ color: "var(--skin-muted)", fontSize: 12 }}>01 / Scan it in</div>
+            <h2 className="nd-land-h3">Scan the barcode on the sleeve</h2>
+            <p>Use your phone camera, or dig for any album by name. Already on Discogs? Import the lot.</p>
+          </div>
+          <div>
+            <div className="ms-label" style={{ color: "var(--skin-muted)", fontSize: 12 }}>02 / Drop the needle</div>
+            <h2 className="nd-land-h3">Log what you&apos;re spinning</h2>
+            <p>Every spin lands in your listening history and shows on your profile as Now Spinning.</p>
+          </div>
+          <div>
+            <div className="ms-label" style={{ color: "var(--skin-muted)", fontSize: 12 }}>03 / Show your shelves</div>
+            <h2 className="nd-land-h3">Your collection is your profile</h2>
+            <p>Pick a Top 5, write about records, build Mixes and choose a skin that looks like your stereo.</p>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div className="max-w-6xl mx-auto px-6 pb-20 space-y-14">
-
-        {/* Latest Additions */}
-        {latestAdded.length > 0 && (
-          <section>
-            <h2 className="text-xs font-mono uppercase tracking-widest mb-4" style={{ color: C.subtle }}>
-              Latest Additions — Last 7 Days
-            </h2>
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-              {latestAdded.map((c) => (
-                <Link key={c.id} href={`/album/${encodeURIComponent(c.album.discogsId)}`} title={`${c.album.title} — ${c.album.artist}`}
-                  className="group">
-                  {c.album.coverUrl ? (
-                    <Image src={c.album.coverUrl} alt={c.album.title} width={120} height={120}
-                      className="object-cover aspect-square w-full transition-opacity duration-100 group-hover:opacity-80"
-                      style={{ borderRadius: 4 }} unoptimized />
-                  ) : (
-                    <div className="aspect-square flex items-center justify-center text-xs font-mono"
-                      style={{ backgroundColor: C.surface, borderRadius: 4, color: C.subtle, border: `1px solid ${C.border}` }}>
-                      ?
+      {/* Latest drops */}
+      {latest.length > 0 && (
+        <section id="latest" className="nd-land-section">
+          <div className="ms-box">
+            <div className="ms-bar">Latest drops · last 7 days</div>
+            <div className="nd-land-grid">
+              {latest.map((c) => (
+                <Link key={c.id} href={albumHref(c.album.discogsId)} className="nd-land-tile">
+                  <Cover url={c.album.coverUrl} title={c.album.title} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="nd-serif nd-trunc" style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}>{c.album.title}</div>
+                    <div className="nd-trunc" style={{ fontSize: 13, color: "var(--skin-muted)" }}>{c.album.artist}</div>
+                    <div className="ms-time" style={{ fontSize: 12, color: "var(--skin-muted)", marginTop: 4 }}>
+                      {c.user.username} · {timeAgo(c.addedAt)}
                     </div>
-                  )}
+                  </div>
                 </Link>
               ))}
             </div>
-          </section>
-        )}
+          </div>
+        </section>
+      )}
 
-        {/* Most Popular */}
-        {popularWithCount.length > 0 && (
-          <section>
-            <h2 className="text-xs font-mono uppercase tracking-widest mb-4" style={{ color: C.subtle }}>
-              Most Popular — Last 7 Days
-            </h2>
-            <div className="space-y-1">
-              {popularWithCount.map(({ album, count }, idx) => (
-                <div key={album.id}
-                  className="hover-surface-raised flex items-center gap-4 p-3"
-                  style={{ backgroundColor: C.surface, border: `1px solid ${C.border}` }}>
-                  <span className="text-xs font-mono w-5 text-right shrink-0" style={{ color: C.subtle }}>
-                    {idx + 1}
-                  </span>
-                  <Link href={`/album/${encodeURIComponent(album.discogsId)}`} className="shrink-0">
-                    {album.coverUrl ? (
-                      <Image src={album.coverUrl} alt={album.title} width={40} height={40}
-                        className="object-cover shrink-0" style={{ width: 40, height: 40, borderRadius: 4 }} unoptimized />
-                    ) : (
-                      <div className="shrink-0" style={{ width: 40, height: 40, backgroundColor: C.surfaceRaised, borderRadius: 4 }} />
-                    )}
-                  </Link>
-                  <div className="flex-1 min-w-0">
-                    <Link href={`/album/${encodeURIComponent(album.discogsId)}`} className="text-sm font-semibold truncate block hover:underline" style={{ color: C.text }}>{album.title}</Link>
-                    {album.artistMbid ? (
-                      <Link href={`/artist/${album.artistMbid}`} className="text-xs font-mono truncate block hover:underline" style={{ color: C.muted }}>{album.artist}</Link>
-                    ) : (
-                      <div className="text-xs font-mono truncate" style={{ color: C.muted }}>{album.artist}</div>
-                    )}
+      {/* Hot right now + Featured mixes */}
+      {(hot.length > 0 || mixes.length > 0) && (
+        <section className="nd-land-section nd-land-pair">
+          {hot.length > 0 && (
+            <div className="ms-box">
+              <div className="ms-bar hot">Hot right now · this week</div>
+              {hot.map(({ album, spins }, i) => (
+                <Link key={album.id} href={albumHref(album.discogsId)} className="ms-rail-row" style={{ textDecoration: "none", padding: "14px" }}>
+                  <span className="rk" style={{ color: "var(--skin-muted)" }}>{String(i + 1).padStart(2, "0")}</span>
+                  <Cover url={album.coverUrl} title={album.title} size={44} />
+                  <div style={{ flex: 1 }}>
+                    <div className="nm">{album.title}</div>
+                    <div className="sub">{album.artist}</div>
                   </div>
-                  <span className="text-xs font-mono shrink-0" style={{ color: C.subtle }}>+{count}</span>
-                </div>
+                  <span className="nd-mono" style={{ fontWeight: 700, fontSize: 13, flexShrink: 0 }} title={`${spins} spins this week`}>↻ {spins}</span>
+                </Link>
               ))}
             </div>
-          </section>
-        )}
+          )}
 
-        {/* Featured Mixes */}
-        {featuredMixes.length > 0 && (
-          <section>
-            <h2 className="text-xs font-mono uppercase tracking-widest mb-4" style={{ color: C.subtle }}>
-              Featured Mixes
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {featuredMixes.map((mix) => (
-                <Link key={mix.id} href={`/${mix.user.username}/mixes/${mix.id}`}
-                  className="hover-surface-raised flex items-center gap-4 p-4"
-                  style={{ backgroundColor: C.surface, border: `1px solid ${C.border}` }}>
-                  <div className="shrink-0 grid grid-cols-2 gap-0.5" style={{ width: 56, height: 56 }}>
+          {mixes.length > 0 && (
+            <div className="ms-box">
+              <div className="ms-bar">Featured mixes</div>
+              {mixes.map((m) => (
+                <Link key={m.id} href={`/${m.user.username}/mixes/${m.id}`} className="ms-mix" style={{ textDecoration: "none", alignItems: "stretch" }}>
+                  <div className="nd-land-mixart">
                     {[0, 1, 2, 3].map((i) => {
-                      const item = mix.items[i];
-                      return item?.album.coverUrl ? (
-                        <Image key={i} src={item.album.coverUrl} alt="" width={27} height={27}
-                          className="object-cover" style={{ width: 27, height: 27 }} unoptimized />
-                      ) : (
-                        <div key={i} style={{ width: 27, height: 27, backgroundColor: C.surfaceRaised }} />
+                      const a = m.items[i]?.album;
+                      return (
+                        <div key={i} style={{ position: "relative", background: "var(--skin-surface-raised)" }}>
+                          {a?.coverUrl && <Image src={a.coverUrl} alt="" fill sizes="52px" className="object-cover" unoptimized />}
+                        </div>
                       );
                     })}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold truncate" style={{ color: C.text }}>{mix.title}</div>
-                    <div className="text-xs font-mono" style={{ color: C.subtle }}>
-                      {mix._count.items} RECORDS · {mix.user.username}
+                  <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+                    <div className="ti" style={{ fontSize: 19 }}>{m.title}</div>
+                    {m.description && <div className="sub nd-clamp2">{m.description}</div>}
+                    <div className="ms-time" style={{ fontSize: 12, color: "var(--skin-muted)", marginTop: "auto" }}>
+                      {m.user.username} · {m._count.items} records
                     </div>
                   </div>
                 </Link>
               ))}
             </div>
-          </section>
-        )}
+          )}
+        </section>
+      )}
 
-        {/* Live Now */}
-        {liveWithAlbum.length > 0 && (
-          <section>
-            <h2 className="text-xs font-mono uppercase tracking-widest mb-4" style={{ color: C.subtle }}>
-              Live Now
-            </h2>
-            <div className="flex flex-wrap gap-3">
-              {liveWithAlbum.map(({ user, album }) => (
-                <Link key={user.username} href={`/${user.username}`}
-                  className="flex items-center gap-2 px-3 py-2 transition-colors duration-100"
-                  style={{ backgroundColor: "#0D0D0D", border: "1px solid #333", borderRadius: 4 }}>
-                  {user.avatarUrl ? (
-                    <Image src={user.avatarUrl} alt={user.username} width={24} height={24}
-                      className="object-cover" style={{ width: 24, height: 24, borderRadius: "50%" }} unoptimized />
-                  ) : (
-                    <div className="flex items-center justify-center text-xs font-bold"
-                      style={{ width: 24, height: 24, borderRadius: "50%", backgroundColor: C.surfaceRaised, color: C.subtle }}>
-                      {user.username[0].toUpperCase()}
-                    </div>
-                  )}
-                  <div>
-                    <div className="text-xs font-bold" style={{ color: "#F7F1E3" }}>{user.username}</div>
-                    {album && (
-                      <div className="text-xs font-mono truncate max-w-36" style={{ color: "#A89F94" }}>
-                        {album.artist} — {album.title}
-                      </div>
-                    )}
-                  </div>
-                  <span className="w-1.5 h-1.5 rounded-full animate-pulse ml-1 shrink-0" style={{ backgroundColor: "#FF3E3E" }} />
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* CTA strip */}
-        <div className="py-10 text-center" style={{ borderTop: `1px solid ${C.border}` }}>
-          <p className="text-sm mb-4" style={{ color: C.muted }}>
-            Join the community. Start logging your collection.
-          </p>
-          <SignInButton mode="modal">
-            <button
-              className="hover-accent-bg px-8 py-3 text-sm font-medium"
-              style={{ color: C.text, borderRadius: 4 }}>
-              Sign up free →
-            </button>
-          </SignInButton>
+      {/* What we won't do */}
+      <section className="nd-land-section">
+        <div className="ms-box nd-land-promises">
+          <div>
+            <div className="ms-label" style={{ color: "var(--skin-text)", fontWeight: 700, fontSize: 12 }}>{"// No algorithm"}</div>
+            <p>What you see is what fans are actually spinning, in order. Humans curate here.</p>
+          </div>
+          <div>
+            <div className="ms-label" style={{ color: "var(--skin-text)", fontWeight: 700, fontSize: 12 }}>{"// No ads in the mix"}</div>
+            <p>Advertisers never decide what gets surfaced. Not now, not later.</p>
+          </div>
+          <div>
+            <div className="ms-label" style={{ color: "var(--skin-text)", fontWeight: 700, fontSize: 12 }}>{"// Your data stays yours"}</div>
+            <p>We will never sell your listening history to anyone.</p>
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* Closing call to action */}
+      <section className="nd-land-section nd-land-close">
+        <h2 className="nd-land-h2">Your records deserve better than a spreadsheet.</h2>
+        <p className="nd-land-lede" style={{ fontSize: 17 }}>Set up your shelves in a few minutes. Your first spin is one scan away.</p>
+        <Link href="/sign-up" className="ms-btn fill nd-cta">Start collecting</Link>
+      </section>
     </div>
   );
 }
