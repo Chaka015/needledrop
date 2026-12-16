@@ -36,6 +36,8 @@ export interface MBRelease {
   id: string;
   title: string;
   date?: string;
+  /** Release groups carry this instead of date. */
+  "first-release-date"?: string;
   status?: string;
   "primary-type"?: string;
   "secondary-types"?: string[];
