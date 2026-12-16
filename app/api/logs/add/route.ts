@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { fetchAlbumDurationMs } from "@/lib/duration";
+import { parseAlbumInput, upsertSharedAlbum } from "@/lib/albumWrites";
 
 export async function POST(req: Request) {
   const { userId: clerkId } = await auth();
@@ -10,18 +11,16 @@ export async function POST(req: Request) {
   const user = await prisma.user.findUnique({ where: { clerkId } });
   if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-  const { discogsId, title, artist, releaseYear, coverUrl, label, genre, rating, review, format, source, mbid } =
-    await req.json();
-
-  if (!discogsId || !title || !artist) {
+  const body = await req.json().catch(() => null);
+  const input = parseAlbumInput(body);
+  if (!input) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
+  const { rating, review, format, source } = body;
+  const { title, artist } = input;
 
-  const album = await prisma.album.upsert({
-    where: { discogsId },
-    update: { coverUrl, label, genre, ...(mbid ? { mbid } : {}) },
-    create: { discogsId, title, artist, releaseYear, coverUrl, label, genre, mbid: mbid ?? null },
-  });
+  // Create the shared album, or fill only its empty fields
+  const album = await upsertSharedAlbum(input);
 
   // Fetch duration asynchronously (don't block the response on MusicBrainz)
   const durationMs = await fetchAlbumDurationMs({ mbid: album.mbid, title, artist });

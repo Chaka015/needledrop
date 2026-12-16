@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { parseAlbumInput, upsertSharedAlbum } from "@/lib/albumWrites";
 
 export async function POST(req: Request) {
   const { userId: clerkId } = await auth();
@@ -13,19 +14,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  const { discogsId, title, artist, releaseYear, coverUrl, label, genre, condition, pressingId } =
-    await req.json();
-
-  if (!discogsId || !title || !artist) {
+  const body = await req.json().catch(() => null);
+  const input = parseAlbumInput(body);
+  if (!input) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
+  const condition = typeof body.condition === "string" ? body.condition.slice(0, 40) : null;
+  const pressingId = typeof body.pressingId === "string" || typeof body.pressingId === "number"
+    ? String(body.pressingId).slice(0, 40)
+    : null;
 
-  // Upsert album
-  const album = await prisma.album.upsert({
-    where: { discogsId },
-    update: { coverUrl, label, genre },
-    create: { discogsId, title, artist, releaseYear, coverUrl, label, genre },
-  });
+  // Create the shared album, or fill only its empty fields
+  const album = await upsertSharedAlbum(input);
 
   // Add to collection (ignore if already exists)
   const existing = await prisma.collection.findUnique({
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     if (pressingId && !existing.pressingId) {
       const entry = await prisma.collection.update({
         where: { id: existing.id },
-        data: { pressingId: String(pressingId) },
+        data: { pressingId },
       });
       return NextResponse.json({ message: "Already in collection", entry, album });
     }
@@ -48,8 +48,8 @@ export async function POST(req: Request) {
     data: {
       userId: user.id,
       albumId: album.id,
-      condition: condition ?? null,
-      pressingId: pressingId ? String(pressingId) : null,
+      condition,
+      pressingId,
     },
   });
 
