@@ -2,7 +2,7 @@ import { Webhook } from "svix";
 import { headers } from "next/headers";
 import { WebhookEvent } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { PLACEHOLDER_PREFIX } from "@/lib/usernames";
+import { placeholderUsernameFor } from "@/lib/usernames";
 
 export async function POST(req: Request) {
   const WEBHOOK_SECRET = process.env.CLERK_WEBHOOK_SECRET;
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     await prisma.user.createMany({
       data: [{
         clerkId,
-        username: `${PLACEHOLDER_PREFIX}${clerkId.slice(-8).toLowerCase()}`, // until onboarding
+        username: placeholderUsernameFor(clerkId), // until onboarding
         avatarUrl: image_url ?? null,
       }],
       skipDuplicates: true,

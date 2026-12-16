@@ -13,7 +13,12 @@ export async function GET(_req: Request, { params }: Params) {
   });
   // Deleted comments keep their place in a thread, but never their words.
   return NextResponse.json({
-    comments: comments.map((c) => (c.deleted ? { ...c, content: "", user: null } : c)),
+    comments: comments.map((c) => {
+      if (!c.deleted) return c;
+      const { userId: _author, ...shell } = c;
+      void _author;
+      return { ...shell, content: "", user: null };
+    }),
   });
 }
 

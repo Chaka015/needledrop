@@ -81,7 +81,7 @@ export default async function RootLayout({
       },
     });
 
-    needsOnboarding = !user || isPlaceholderUsername(user.username);
+    needsOnboarding = !user || isPlaceholderUsername(user.username, clerkId);
 
     if (user) {
       username = user.username;

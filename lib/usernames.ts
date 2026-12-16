@@ -33,8 +33,18 @@ const RESERVED = new Set([...ROUTE_NAMES, ...HOUSE_NAMES]);
 /** The webhook gives new fans `user_<8 chars>` until they pick a name. */
 export const PLACEHOLDER_PREFIX = "user_";
 
-export function isPlaceholderUsername(username: string | null | undefined): boolean {
-  return !username || username.toLowerCase().startsWith(PLACEHOLDER_PREFIX);
+/** The exact name the webhook gives a fan, from their Clerk id. */
+export function placeholderUsernameFor(clerkId: string): string {
+  return `${PLACEHOLDER_PREFIX}${clerkId.slice(-8)}`.toLowerCase();
+}
+
+/**
+ * True when a signed-in fan has no name of their own yet: no fan row, or
+ * exactly the webhook's placeholder. A fan who chose e.g. "user_jazzhead"
+ * under the old rules keeps it.
+ */
+export function isPlaceholderUsername(username: string | null | undefined, clerkId: string): boolean {
+  return !username || username.toLowerCase() === placeholderUsernameFor(clerkId);
 }
 
 export function normalizeUsername(raw: string): string {

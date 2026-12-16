@@ -102,7 +102,7 @@ export default async function Home() {
   if (clerkId) {
     const user = await prisma.user.findUnique({ where: { clerkId }, select: { username: true } });
     // No fan row yet, or still the placeholder name: pick a real one first.
-    if (isPlaceholderUsername(user?.username)) redirect("/onboarding");
+    if (isPlaceholderUsername(user?.username, clerkId)) redirect("/onboarding");
     redirect(`/${user!.username}`);
   }
 
