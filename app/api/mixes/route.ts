@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 
-// GET /api/mixes?username=xxx — fetch user's mixes
+// GET /api/mixes?username=xxx — fetch a fan's mixes (private ones only for their owner)
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const username = searchParams.get("username");
@@ -10,12 +10,15 @@ export async function GET(req: Request) {
 
   const user = await prisma.user.findUnique({
     where: { username },
-    select: { id: true },
+    select: { id: true, clerkId: true },
   });
   if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
+  const { userId: clerkId } = await auth();
+  const isOwner = !!clerkId && clerkId === user.clerkId;
+
   const mixes = await prisma.mix.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, ...(isOwner ? {} : { isPublic: true }) },
     orderBy: { updatedAt: "desc" },
     include: {
       items: {

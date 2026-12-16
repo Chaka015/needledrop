@@ -67,6 +67,8 @@ export default async function MixPage({ params }: Props) {
   if (!mix || mix.user.username !== username) notFound();
 
   const isOwner = clerkId === mix.user.clerkId;
+  // Private mixes are for their owner only.
+  if (!mix.isPublic && !isOwner) notFound();
 
   return (
     <div className="min-h-screen font-sans" style={{ backgroundColor: C.bg, color: C.text }}>

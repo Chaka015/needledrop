@@ -127,6 +127,8 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
     : null;
 
   const isOwnProfile = currentUser?.id === user.id;
+  // Private mixes show only on their owner's own profile.
+  const mixes = isOwnProfile ? user.mixes : user.mixes.filter((m) => m.isPublic);
   const isFollowing = currentUser && !isOwnProfile
     ? currentUser.following.some((f) => f.followingId === user.id)
     : false;
@@ -463,14 +465,14 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
             )}
 
             {/* Mixes + Wantlist side by side */}
-            {(user.mixes.length > 0 || user.wantlist.length > 0) && (
-              <div className={`ms-pair${user.mixes.length > 0 && user.wantlist.length > 0 ? " two" : ""}`}>
+            {(mixes.length > 0 || user.wantlist.length > 0) && (
+              <div className={`ms-pair${mixes.length > 0 && user.wantlist.length > 0 ? " two" : ""}`}>
                 {/* Mixes */}
-                {user.mixes.length > 0 && (
+                {mixes.length > 0 && (
                   <div className="ms-box">
-                    <div className="ms-bar">Mixes <span className="cta">{user.mixes.length} total</span></div>
+                    <div className="ms-bar">Mixes <span className="cta">{mixes.length} total</span></div>
                     <div>
-                      {user.mixes.slice(0, 5).map((m) => (
+                      {mixes.slice(0, 5).map((m) => (
                         <Link key={m.id} href={`/${username}/mixes/${m.id}`} className="ms-mix" style={{ textDecoration: "none" }}>
                           <div style={{ display: "flex", flexShrink: 0 }}>
                             {m.items.slice(0, 3).map((item, i) => (

@@ -10,7 +10,7 @@ export async function GET(_req: Request, { params }: Params) {
   const mix = await prisma.mix.findUnique({
     where: { id: mixId },
     include: {
-      user: { select: { username: true, avatarUrl: true } },
+      user: { select: { username: true, avatarUrl: true, clerkId: true } },
       items: {
         orderBy: { position: "asc" },
         include: { album: true },
@@ -19,7 +19,18 @@ export async function GET(_req: Request, { params }: Params) {
   });
 
   if (!mix) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ mix });
+
+  // A private mix answers "not found" to everyone but its owner.
+  if (!mix.isPublic) {
+    const { userId: clerkId } = await auth();
+    if (!clerkId || clerkId !== mix.user.clerkId) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+  }
+
+  const { clerkId: _omit, ...owner } = mix.user;
+  void _omit;
+  return NextResponse.json({ mix: { ...mix, user: owner } });
 }
 
 export async function PATCH(req: Request, { params }: Params) {

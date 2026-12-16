@@ -68,7 +68,7 @@ export default async function ActivityPage() {
         },
       }),
       prisma.mix.findMany({
-        where: userIds ? { userId: { in: userIds } } : {},
+        where: { ...(userIds ? { userId: { in: userIds } } : {}), isPublic: true },
         orderBy: { createdAt: "desc" },
         take: LIMIT,
         include: { user: true, _count: { select: { items: true } } },
