@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import type { DiscogsSearchResult } from "@/lib/discogs";
+import { discogsConfigured, discogsFetch, type DiscogsSearchResult } from "@/lib/discogs";
 
 interface Candidate {
   releaseId: string;
@@ -17,15 +17,9 @@ interface Candidate {
 
 class DiscogsError extends Error {}
 
-async function searchDiscogs(barcode: string, token: string): Promise<DiscogsSearchResult[]> {
-  const res = await fetch(
-    `https://api.discogs.com/database/search?barcode=${encodeURIComponent(barcode)}&type=release&per_page=25`,
-    {
-      headers: {
-        Authorization: `Discogs token=${token}`,
-        "User-Agent": "NeedleDrop/1.0",
-      },
-    }
+async function searchDiscogs(barcode: string): Promise<DiscogsSearchResult[]> {
+  const res = await discogsFetch(
+    `/database/search?barcode=${encodeURIComponent(barcode)}&type=release&per_page=25`
   );
   if (!res.ok) throw new DiscogsError(`Discogs API error (${res.status})`);
   const data = await res.json();
@@ -66,18 +60,17 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Missing barcode" }, { status: 400 });
   }
 
-  const token = process.env.DISCOGS_TOKEN;
-  if (!token) {
+  if (!discogsConfigured()) {
     return NextResponse.json({ owned: null, candidates: [], error: "Missing Discogs token" }, { status: 502 });
   }
 
   let results: DiscogsSearchResult[];
   try {
-    results = await searchDiscogs(code, token);
+    results = await searchDiscogs(code);
     if (results.length === 0) {
       // UPC-A ↔ EAN-13: same code, Discogs may have stored either form
-      if (code.length === 12) results = await searchDiscogs(`0${code}`, token);
-      else if (code.length === 13 && code.startsWith("0")) results = await searchDiscogs(code.slice(1), token);
+      if (code.length === 12) results = await searchDiscogs(`0${code}`);
+      else if (code.length === 13 && code.startsWith("0")) results = await searchDiscogs(code.slice(1));
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Discogs lookup failed";
