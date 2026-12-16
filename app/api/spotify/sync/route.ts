@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { fetchAlbumDurationMs } from "@/lib/duration";
+import { albumDurationMs } from "@/lib/duration";
 
 const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID!;
 const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET!;
@@ -230,11 +230,7 @@ export async function POST() {
     });
     if (existing) { skipped++; continue; }
 
-    const durationMs = await fetchAlbumDurationMs({
-      mbid: album.mbid,
-      title: album.title,
-      artist: album.artist,
-    });
+    const durationMs = await albumDurationMs(album);
 
     await prisma.listeningLog.create({
       data: {

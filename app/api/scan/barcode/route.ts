@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { discogsConfigured, discogsFetch, type DiscogsSearchResult } from "@/lib/discogs";
+import { safeCoverUrl } from "@/lib/albumWrites";
 
 interface Candidate {
   releaseId: string;
@@ -36,7 +37,7 @@ function toCandidate(item: DiscogsSearchResult): Candidate {
     title: titleParts.length ? titleParts.join(" - ") : fullTitle,
     artist: artistPart || fullTitle,
     releaseYear: item.year ? parseInt(item.year) || null : null,
-    coverUrl: item.cover_image ?? item.thumb ?? null,
+    coverUrl: safeCoverUrl(item.cover_image) ?? safeCoverUrl(item.thumb),
     label: item.label?.[0] ?? null,
     catalogNumber: item.catno && item.catno !== "none" ? item.catno : null,
     format: item.format?.[0] ?? null,

@@ -19,6 +19,8 @@ export function safeCoverUrl(value: unknown): string | null {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:") return null;
+    // Discogs serves a blank 1px spacer.gif for releases with no image
+    if (/spacer\.gif$/i.test(url.pathname)) return null;
     return COVER_HOSTS.some((re) => re.test(url.hostname)) ? url.toString() : null;
   } catch {
     return null;

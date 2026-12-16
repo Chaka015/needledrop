@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { fetchAlbumDurationMs } from "@/lib/duration";
+import { albumDurationMs } from "@/lib/duration";
 import { parseAlbumInput, upsertSharedAlbum } from "@/lib/albumWrites";
 
 export async function POST(req: Request) {
@@ -17,13 +17,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
   const { rating, review, format, source } = body;
-  const { title, artist } = input;
 
   // Create the shared album, or fill only its empty fields
   const album = await upsertSharedAlbum(input);
 
-  // Fetch duration asynchronously (don't block the response on MusicBrainz)
-  const durationMs = await fetchAlbumDurationMs({ mbid: album.mbid, title, artist });
+  // Saved on the album after the first lookup, so repeat spins skip MusicBrainz
+  const durationMs = await albumDurationMs(album);
 
   const logSource = source === "streaming" ? "streaming" : "physical";
 
