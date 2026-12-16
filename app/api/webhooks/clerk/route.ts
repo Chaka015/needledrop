@@ -2,12 +2,14 @@ import { Webhook } from "svix";
 import { headers } from "next/headers";
 import { WebhookEvent } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { PLACEHOLDER_PREFIX } from "@/lib/usernames";
 
 export async function POST(req: Request) {
   const WEBHOOK_SECRET = process.env.CLERK_WEBHOOK_SECRET;
 
   if (!WEBHOOK_SECRET) {
-    throw new Error("Missing CLERK_WEBHOOK_SECRET environment variable");
+    console.error("Missing CLERK_WEBHOOK_SECRET environment variable");
+    return new Response("Webhook not configured", { status: 500 });
   }
 
   const headerPayload = await headers();
@@ -19,8 +21,8 @@ export async function POST(req: Request) {
     return new Response("Missing svix headers", { status: 400 });
   }
 
-  const payload = await req.json();
-  const body = JSON.stringify(payload);
+  // Svix signs the exact bytes it sent, so verify the raw body, not a re-serialised copy.
+  const body = await req.text();
 
   const wh = new Webhook(WEBHOOK_SECRET);
   let evt: WebhookEvent;
@@ -39,14 +41,19 @@ export async function POST(req: Request) {
   if (evt.type === "user.created") {
     const { id: clerkId, image_url } = evt.data;
 
-    await prisma.user.create({
-      data: {
+    // Onboarding may already have made the fan row (it upserts), and Svix
+    // retries deliveries, so an existing row is fine: skip it, don't fail.
+    await prisma.user.createMany({
+      data: [{
         clerkId,
-        username: `user_${clerkId.slice(-8)}`, // temporary username until onboarding
+        username: `${PLACEHOLDER_PREFIX}${clerkId.slice(-8).toLowerCase()}`, // until onboarding
         avatarUrl: image_url ?? null,
-      },
+      }],
+      skipDuplicates: true,
     });
+    return new Response("OK", { status: 200 });
   }
 
-  return new Response("OK", { status: 200 });
+  // Events we don't handle yet: acknowledge so Clerk doesn't keep retrying.
+  return new Response("Ignored", { status: 200 });
 }
