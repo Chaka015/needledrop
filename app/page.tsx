@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { isPlaceholderUsername } from "@/lib/usernames";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { daysAgo, getHotRightNow, hoursAgo, physicalSpinWhere } from "@/lib/hot";
@@ -100,7 +101,9 @@ export default async function Home() {
   const { userId: clerkId } = await auth();
   if (clerkId) {
     const user = await prisma.user.findUnique({ where: { clerkId }, select: { username: true } });
-    if (user?.username) redirect(`/${user.username}`);
+    // No fan row yet, or still the placeholder name: pick a real one first.
+    if (isPlaceholderUsername(user?.username)) redirect("/onboarding");
+    redirect(`/${user!.username}`);
   }
 
   const [latest, hot, mixes, onAir] = await Promise.all([

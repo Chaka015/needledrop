@@ -8,6 +8,8 @@ import Navbar from "@/components/Navbar";
 import SpotifyAutoSync from "@/components/SpotifyAutoSync";
 import { SPOTIFY_ENABLED } from "@/lib/features";
 import RegisterSW from "@/components/RegisterSW";
+import OnboardingGate from "@/components/OnboardingGate";
+import { isPlaceholderUsername } from "@/lib/usernames";
 import { SITE_URL } from "@/lib/site";
 import { getSkin, skinToVars } from "@/lib/skins";
 
@@ -63,6 +65,7 @@ export default async function RootLayout({
   let userSkin: string | null = null;
   let shouldSpotifySync = false;
   let spotifyConnected = false;
+  let needsOnboarding = false;
 
   if (clerkId) {
     const user = await prisma.user.findUnique({
@@ -77,6 +80,8 @@ export default async function RootLayout({
         spotifyLastSyncedAt: true,
       },
     });
+
+    needsOnboarding = !user || isPlaceholderUsername(user.username);
 
     if (user) {
       username = user.username;
@@ -126,6 +131,7 @@ export default async function RootLayout({
             <SpotifyAutoSync shouldSync={shouldSpotifySync} spotifyConnected={spotifyConnected} />
           )}
           <RegisterSW />
+          <OnboardingGate needsOnboarding={needsOnboarding} />
           {children}
         </body>
       </html>
