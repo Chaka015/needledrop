@@ -13,7 +13,6 @@ import TopFiveGrid from "@/components/TopFiveGrid";
 import FollowButton from "@/components/FollowButton";
 import MessageButton from "@/components/MessageButton";
 import MixesList from "@/components/MixesList";
-import SkinApplicator from "@/components/SkinApplicator";
 import FlipCounter from "@/components/FlipCounter";
 import QuickLogWidget from "@/components/QuickLogWidget";
 import ProfileShareLink from "@/components/ProfileShareLink";
@@ -220,8 +219,8 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const firstName = user.username;
 
   return (
+    // The owner's skin dresses the profile body only; the nav keeps the viewer's own skin (decision D7).
     <div className="min-h-screen" style={{ ...skinVars as React.CSSProperties, backgroundColor: C.bg, color: C.text }}>
-      <SkinApplicator vars={skinVars as Record<string, string>} />
 
       <div className="ms-page profile">
 
