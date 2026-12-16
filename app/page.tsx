@@ -120,7 +120,7 @@ export default async function Home() {
         album: { select: { title: true, artist: true, coverUrl: true, discogsId: true } },
       },
     }),
-    getHotRightNow({ limit: 5, minSpins: 2 }),
+    getHotRightNow({ limit: 5 }),
     // Featured mixes: recently updated public mixes that have records in them
     prisma.mix.findMany({
       where: { isPublic: true, items: { some: {} } },

@@ -5,6 +5,7 @@ import ActivityFeed from "@/components/ActivityFeed";
 import Image from "next/image";
 import Link from "next/link";
 import type { FeedItem } from "@/components/ActivityFeed";
+import { getHotRightNow } from "@/lib/hot";
 
 export const metadata = { title: "Social" };
 
@@ -151,14 +152,8 @@ export default async function ActivityPage() {
     return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 60);
   }
 
-  // Popular this week (top albums by listen count last 7 days)
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const popularAlbums = await prisma.album.findMany({
-    where: { logs: { some: { playedAt: { gte: sevenDaysAgo }, userDeleted: false } } },
-    include: { _count: { select: { logs: { where: { userDeleted: false } } } } },
-    orderBy: { logs: { _count: "desc" } },
-    take: 5,
-  });
+  // Hot right now: the same definition as the landing page (lib/hot.ts)
+  const popularAlbums = (await getHotRightNow({ limit: 5 })).map((h) => h.album);
 
   // User's wantlist for rail
   const wantlist = await prisma.wantlist.findMany({

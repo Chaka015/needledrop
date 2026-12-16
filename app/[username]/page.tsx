@@ -243,7 +243,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
             </span>
           </div>
           <div className="ms-odo-cell">
-            <div className="k">Following / Fans</div>
+            <div className="k">Fans</div>
             <OdometerCell value={user.followers.length} />
           </div>
         </div>

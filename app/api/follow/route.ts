@@ -13,9 +13,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  const { targetUserId } = await req.json();
+  const body = await req.json().catch(() => null);
+  const targetUserId = typeof body?.targetUserId === "string" ? body.targetUserId : null;
   if (!targetUserId || targetUserId === currentUser.id) {
     return NextResponse.json({ error: "Invalid target" }, { status: 400 });
+  }
+  const target = await prisma.user.findUnique({ where: { id: targetUserId }, select: { id: true } });
+  if (!target) {
+    return NextResponse.json({ error: "Fan not found" }, { status: 404 });
   }
 
   const existing = await prisma.follow.findUnique({
@@ -30,8 +35,12 @@ export async function POST(req: Request) {
       data: { followerId: currentUser.id, followingId: targetUserId },
     });
 
-    // Notify the followed user
-    await prisma.notification.create({
+    // Alert the followed fan only the first time: unfollow-refollow shouldn't ping them again.
+    const alreadyAlerted = await prisma.notification.findFirst({
+      where: { userId: targetUserId, type: "follow", fromId: currentUser.id },
+      select: { id: true },
+    });
+    if (!alreadyAlerted) await prisma.notification.create({
       data: {
         userId: targetUserId,
         type: "follow",
