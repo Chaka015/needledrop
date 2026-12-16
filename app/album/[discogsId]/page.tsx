@@ -95,11 +95,14 @@ async function fetchDiscogsVersions(discogsId: string): Promise<DiscogsVersion[]
   } catch { return []; }
 }
 
+// The fan columns a public page may load: never tokens or payment ids.
+const PUBLIC_FAN = { id: true, username: true, avatarUrl: true, nowSpinning: true } as const;
+
 // Reusable include block so we don't repeat it in two places
 const ALBUM_INCLUDES = {
-  logs: { where: { userDeleted: false }, orderBy: { playedAt: "desc" as const }, include: { user: true, spins: true } },
-  collection: { include: { user: true } },
-  wantlist: { include: { user: true } },
+  logs: { where: { userDeleted: false }, orderBy: { playedAt: "desc" as const }, include: { user: { select: PUBLIC_FAN }, spins: true } },
+  collection: { include: { user: { select: PUBLIC_FAN } } },
+  wantlist: { include: { user: { select: PUBLIC_FAN } } },
   comments: {
     where: { parentId: null, deleted: false },
     orderBy: { createdAt: "desc" as const },

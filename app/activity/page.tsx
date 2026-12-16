@@ -9,13 +9,16 @@ import { getHotRightNow } from "@/lib/hot";
 
 export const metadata = { title: "Social" };
 
+// The fan columns the feed needs: never tokens or payment ids.
+const FEED_FAN = { id: true, username: true, avatarUrl: true } as const;
+
 export default async function ActivityPage() {
   const { userId: clerkId } = await auth();
   if (!clerkId) redirect("/");
 
   const currentUser = await prisma.user.findUnique({
     where: { clerkId },
-    include: { following: true },
+    select: { id: true, username: true, following: { select: { followingId: true } } },
   });
 
   if (!currentUser) redirect("/");
@@ -29,6 +32,7 @@ export default async function ActivityPage() {
     where: { nowSpinning: { not: null }, nowSpinningAt: { gte: sixtyMinutesAgo } },
     orderBy: { nowSpinningAt: "desc" },
     take: 10,
+    select: { ...FEED_FAN, nowSpinning: true },
   });
   const liveAlbumIds = liveListeners.map((u) => u.nowSpinning).filter((id): id is string => !!id);
   const liveAlbums = liveAlbumIds.length > 0
@@ -51,13 +55,13 @@ export default async function ActivityPage() {
         where: { ...filter, userDeleted: false },
         orderBy: { playedAt: "desc" },
         take: LIMIT,
-        include: { user: true, album: true, spins: true },
+        include: { user: { select: FEED_FAN }, album: true, spins: true },
       }),
       prisma.collection.findMany({
         where: filter,
         orderBy: { addedAt: "desc" },
         take: LIMIT,
-        include: { user: true, album: true },
+        include: { user: { select: FEED_FAN }, album: true },
       }),
       prisma.follow.findMany({
         where: followerFilter,
@@ -72,14 +76,14 @@ export default async function ActivityPage() {
         where: { ...(userIds ? { userId: { in: userIds } } : {}), isPublic: true },
         orderBy: { createdAt: "desc" },
         take: LIMIT,
-        include: { user: true, _count: { select: { items: true } } },
+        include: { user: { select: FEED_FAN }, _count: { select: { items: true } } },
       }),
       prisma.spin.findMany({
         where: { ...(userIds ? { userId: { in: userIds } } : {}), log: { userDeleted: false } },
         orderBy: { createdAt: "desc" },
         take: LIMIT,
         include: {
-          user: true,
+          user: { select: FEED_FAN },
           log: { include: { album: true } },
         },
       }),
@@ -92,8 +96,9 @@ export default async function ActivityPage() {
             },
             orderBy: { createdAt: "desc" },
             take: 20,
+            select: { ...FEED_FAN, createdAt: true },
           })
-        : Promise.resolve([] as Awaited<ReturnType<typeof prisma.user.findMany>>),
+        : Promise.resolve([] as { id: string; username: string; avatarUrl: string | null; createdAt: Date }[]),
     ]);
 
     const items: FeedItem[] = [

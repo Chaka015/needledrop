@@ -39,10 +39,20 @@ const C = {
 
 
 // cache(): generateMetadata and the page share one query per request.
+// select, not include: a public page never loads tokens or payment ids.
 const getProfileUser = cache((username: string) =>
   prisma.user.findUnique({
     where: { username },
-    include: {
+    select: {
+      id: true,
+      username: true,
+      bio: true,
+      avatarUrl: true,
+      createdAt: true,
+      skin: true,
+      nowSpinning: true,
+      nowSpinningAt: true,
+      spotifyConnected: true,
       audioSetup: true,
       followers: true,
       following: true,
@@ -121,7 +131,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const currentUser = clerkId
     ? await prisma.user.findUnique({
         where: { clerkId },
-        include: { following: { select: { followingId: true } } },
+        select: { id: true, following: { select: { followingId: true } } },
       })
     : null;
 
