@@ -42,12 +42,8 @@ export default function MarketPage() {
             that actually cares about the music — not just the grade.
           </p>
 
-          {/* Waitlist */}
-          <div className="ms-waitlist">
-            <input type="email" placeholder="your@email.com" />
-            <button className="ms-btn fill">Notify me</button>
-          </div>
-          <p className="ms-waitcount">Join the waitlist — be first to list and buy</p>
+          {/* No waitlist box until there's somewhere for the email to go (decision D13). */}
+          <p className="ms-waitcount">We&apos;ll announce it on NeedleDrop first. Keep spinning.</p>
         </div>
 
         {/* Divider */}
@@ -68,7 +64,7 @@ export default function MarketPage() {
         </div>
 
         {/* Preview listings — intentionally locked */}
-        <div className="ms-mkt-div"><span>Preview — listings will look like this</span></div>
+        <div className="ms-mkt-div"><span>Preview: sample listings, not real sellers</span></div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 20, opacity: 0.55, pointerEvents: "none", userSelect: "none" }}>
           {PREVIEW_LISTINGS.map((l, i) => (
             <div key={i} className="ms-box">
@@ -89,7 +85,7 @@ export default function MarketPage() {
                     <span style={{ fontSize: 15, verticalAlign: 4 }}>$</span>{l.price}
                   </div>
                   <div style={{ fontSize: 11.5, color: "var(--skin-muted)", textAlign: "right" }}>
-                    <div style={{ fontWeight: 700, color: "var(--skin-text)" }}>{l.seller}</div>
+                    <div style={{ fontWeight: 700, color: "var(--skin-text)" }}>{l.seller} <span style={{ fontWeight: 400 }}>(sample)</span></div>
                     <div>{l.pressing}</div>
                   </div>
                 </div>

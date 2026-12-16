@@ -244,7 +244,7 @@ export default function Navbar({ username, avatarUrl, nowSpinning, spotifyConnec
       {showNowSpinning && (
         <NowSpinningModal
           onClose={() => setShowNowSpinning(false)}
-          onSuccess={() => { setShowNowSpinning(false); window.location.reload(); }}
+          onSuccess={() => { setShowNowSpinning(false); router.refresh(); }}
         />
       )}
     </>

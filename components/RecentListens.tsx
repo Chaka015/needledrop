@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import EditLogModal from "./EditLogModal";
+import { useRouter } from "next/navigation";
 
 const C = {
   surface:       "var(--skin-surface)",
@@ -41,12 +42,20 @@ function formatTimestamp(iso: string): string {
 }
 
 export default function RecentListens({ logs: initialLogs, isOwnProfile }: { logs: Log[]; isOwnProfile: boolean }) {
+  const router = useRouter();
   const [logs, setLogs] = useState(initialLogs);
+  // After router.refresh() the server sends fresh logs: take them.
+  const [prevInitialLogs, setPrevInitialLogs] = useState(initialLogs);
   const [editTarget, setEditTarget] = useState<Log | null>(null);
   const [visibleCount, setVisibleCount] = useState(5);
   const [spinStates, setSpinStates] = useState<Record<string, { count: number; spun: boolean }>>(
     Object.fromEntries(initialLogs.map((l) => [l.id, { count: l.spinCount, spun: l.userHasSpun }]))
   );
+  if (initialLogs !== prevInitialLogs) {
+    setPrevInitialLogs(initialLogs);
+    setLogs(initialLogs);
+    setSpinStates(Object.fromEntries(initialLogs.map((l) => [l.id, { count: l.spinCount, spun: l.userHasSpun }])));
+  }
 
   async function handleSpin(logId: string) {
     const res = await fetch("/api/spins", {
@@ -155,7 +164,7 @@ export default function RecentListens({ logs: initialLogs, isOwnProfile }: { log
         <EditLogModal
           log={editTarget}
           onClose={() => setEditTarget(null)}
-          onSuccess={() => { setEditTarget(null); window.location.reload(); }}
+          onSuccess={() => { setEditTarget(null); router.refresh(); }}
           onDelete={(logId) => {
             setLogs((prev) => prev.filter((l) => l.id !== logId));
             setEditTarget(null);

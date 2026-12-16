@@ -175,7 +175,7 @@ export default async function ActivityPage() {
         <div className="ms-cols feed">
           {/* MAIN FEED */}
           <div>
-            <ActivityFeed friendItems={friendItems} globalItems={globalItems} />
+            <ActivityFeed friendItems={friendItems} globalItems={globalItems} followsNobody={followingIds.length === 0} />
           </div>
 
           {/* RIGHT RAIL */}

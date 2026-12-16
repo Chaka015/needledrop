@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import LogListenModal from "./LogListenModal";
+import { useRouter } from "next/navigation";
 
 const C = {
   surface:       "var(--skin-surface)",
@@ -39,6 +40,7 @@ interface CollectionAlbum {
 }
 
 export default function QuickLogWidget() {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AlbumResult[]>([]);
   const [collection, setCollection] = useState<CollectionAlbum[]>([]);
@@ -100,7 +102,7 @@ export default function QuickLogWidget() {
         }}
         source="physical"
         onClose={() => setSelected(null)}
-        onSuccess={() => { setSelected(null); window.location.reload(); }}
+        onSuccess={() => { setSelected(null); router.refresh(); }}
       />
     );
   }

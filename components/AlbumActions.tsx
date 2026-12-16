@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import LogListenModal from "./LogListenModal";
+import { useRouter } from "next/navigation";
 
 const C = {
   surface:       "var(--skin-surface)",
@@ -32,6 +33,7 @@ export default function AlbumActions({
   inCollection: initialInCollection,
   inWantlist: initialInWantlist,
 }: AlbumActionsProps) {
+  const router = useRouter();
   const [inCollection, setInCollection] = useState(initialInCollection);
   const [inWantlist, setInWantlist] = useState(initialInWantlist);
   const [loadingCollection, setLoadingCollection] = useState(false);
@@ -126,7 +128,7 @@ export default function AlbumActions({
         <LogListenModal
           album={{ discogsId, title, albumTitle: title, artist, releaseYear, coverUrl, label, genre }}
           onClose={() => setShowLog(false)}
-          onSuccess={() => { setShowLog(false); window.location.reload(); }}
+          onSuccess={() => { setShowLog(false); router.refresh(); }}
         />
       )}
     </>
