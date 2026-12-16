@@ -8,8 +8,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { albumId, source, format } = await req.json();
+  const body = await req.json().catch(() => null);
+  const albumId: string | null = typeof body?.albumId === "string" && body.albumId ? body.albumId : null;
+  const source = body?.source;
+  const format = typeof body?.format === "string" ? body.format.slice(0, 40) : null;
   const logSource = source === "streaming" ? "streaming" : "physical";
+
+  // Only real albums can be Now Spinning.
+  if (albumId) {
+    const album = await prisma.album.findUnique({ where: { id: albumId }, select: { id: true } });
+    if (!album) return NextResponse.json({ error: "Album not found" }, { status: 404 });
+  }
 
   const user = await prisma.user.update({
     where: { clerkId },
@@ -27,7 +36,7 @@ export async function POST(req: Request) {
         userId: user.id,
         albumId,
         source: logSource,
-        format: logSource === "physical" ? (format ?? null) : null,
+        format: logSource === "physical" ? format : null,
         playedAt: new Date(),
       },
     });
