@@ -46,3 +46,7 @@ next-env.d.ts
 /.clerk/
 # ...but keep the template that lists which variables are needed (no values)
 !.env.example
+
+# merge-duplicate-albums.ts output
+merge-albums-cache.json
+merge-albums-plan.json
