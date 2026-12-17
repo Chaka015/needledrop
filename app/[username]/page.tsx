@@ -40,7 +40,6 @@ const getProfileUser = cache((username: string) =>
       bio: true,
       avatarUrl: true,
       createdAt: true,
-      profileSkin: true,
       nowSpinning: true,
       nowSpinningAt: true,
       spotifyConnected: true,
@@ -156,7 +155,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const wants = user.wantlist.slice(0, 3);
 
   const [
-    totalMsResult, listensLogged, spinCounts, pressings, logFormats, crateMates, latestEntry, isFollowing, wantedOwners, guestbook,
+    totalMsResult, listensLogged, spinCounts, pressings, logFormats, crateMates, latestEntry, isFollowing, wantedOwners, guestbook, skinRow,
   ] = await Promise.all([
     prisma.listeningLog.aggregate({ where: { userId: user.id, userDeleted: false }, _sum: { durationMs: true } }),
     getListenCount(user.id),
@@ -200,6 +199,8 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
       }),
       prisma.guestbookEntry.count({ where: { profileId: user.id } }),
     ]).catch(() => null),
+    // Read on its own so the page still loads if the profileSkin migration hasn't run yet
+    prisma.user.findUnique({ where: { id: user.id }, select: { profileSkin: true } }).catch(() => null),
   ]);
 
   const recordsOwned = user.collection.length;
@@ -277,7 +278,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   if (mixes.length >= 1) badges.push("Mix maker");
   badges.push(`Est. ${user.createdAt.getFullYear()}`);
 
-  const skin = profileSkin(user.profileSkin);
+  const skin = profileSkin(skinRow?.profileSkin);
   const setup = user.audioSetup;
   const hasSetup = !!(setup?.turntable || setup?.preamp || setup?.speakers);
 
