@@ -105,7 +105,8 @@ export const SKINS: Record<string, SkinTokens> = {
   "ms-cyan-light":   msLight("#08a5c4", "#0790aa", "#ff4d8d"),
 
   // ── Dark themes ───────────────────────────────────────────────
-  "ms-remix-dark":   msDark("#FF3DA5", "#E6007E", "#FF3DA5"),
+  // Light pink needs ink text, not white, to stay readable
+  "ms-remix-dark":   { ...msDark("#FF3DA5", "#FF6DBB", "#FF3DA5"), accentInk: "#111111", hotInk: "#111111" },
   "ms-blue-dark":    msDark("#2540e6", "#1d35c4", "#ff5a1f"),
   "ms-orange-dark":  msDark("#ff5a1f", "#e04d18", "#2540e6"),
   "ms-pink-dark":    msDark("#ec2d7b", "#d0246a", "#08b5cf"),
