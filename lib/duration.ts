@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { mbFetch } from "@/lib/musicbrainz";
+import { bestMatch } from "@/lib/matching";
 
 // Album running time, used for the "time listened" totals.
 //
@@ -17,6 +18,11 @@ const LOOKUP_BUDGET_MS = 5000;
 
 interface MBRecording {
   length?: number; // ms
+}
+interface MBSearchRelease {
+  id: string;
+  title?: string;
+  "artist-credit"?: { name?: string; artist?: { name: string } }[];
 }
 interface MBRelease {
   media?: { tracks?: MBRecording[] }[];
@@ -41,11 +47,16 @@ export async function lookupAlbumDurationMs(opts: {
     }
 
     if (!release) {
-      const q = encodeURIComponent(`release:"${opts.title}" AND artist:"${opts.artist}"`);
-      const res = await mbFetch(`/release/?query=${q}&limit=1&fmt=json`, fetchOpts);
+      const clean = (s: string) => s.replace(/["\\]/g, " ").trim();
+      const q = encodeURIComponent(`release:"${clean(opts.title)}" AND artist:"${clean(opts.artist)}"`);
+      const res = await mbFetch(`/release/?query=${q}&limit=5&fmt=json`, fetchOpts);
       if (res.ok) {
         const data = await res.json();
-        const first = data.releases?.[0];
+        // Only a release the matcher agrees is this album (not a live album or a tribute)
+        const first = bestMatch(opts, (data.releases ?? []) as MBSearchRelease[], (r) => ({
+          title: r.title ?? "",
+          artist: r["artist-credit"]?.map((c) => c.name ?? c.artist?.name ?? "").join(" ") ?? "",
+        }));
         if (first?.id) {
           const r2 = await mbFetch(`/release/${first.id}?inc=recordings&fmt=json`, fetchOpts);
           if (r2.ok) release = await r2.json();

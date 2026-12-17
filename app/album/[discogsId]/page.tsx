@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
@@ -6,11 +7,18 @@ import { SPOTIFY_ENABLED } from "@/lib/features";
 import Image from "next/image";
 import Link from "next/link";
 import AlbumActions from "@/components/AlbumActions";
+import CoverArt from "@/components/CoverArt";
 import AlbumTabsClient from "@/components/AlbumTabsClient";
 import GenreEditor from "@/components/GenreEditor";
 import AddToDatabaseTrigger from "@/components/AddToDatabaseTrigger";
 import { mbFetch } from "@/lib/musicbrainz";
 import { discogsConfigured, discogsFetch } from "@/lib/discogs";
+import { cleanDiscogsName, upsertSharedAlbum, type AlbumInput } from "@/lib/albumWrites";
+import { catalogState, copySmallCover, fillAlbumFromSources, storedTracks } from "@/lib/catalog";
+
+// First visit to an album we've never filled: wait this long for Discogs and
+// MusicBrainz, then show what we have (the next visit tries again).
+const FIRST_FILL_BUDGET_MS = 8000;
 
 interface Props {
   params: Promise<{ discogsId: string }>;
@@ -42,58 +50,6 @@ function MiniStars({ value }: { value: number }) {
       })}
     </span>
   );
-}
-
-interface MBTrack { number: string; title: string; length?: number }
-interface MBMedium { tracks: MBTrack[] }
-interface MBRelease { media?: MBMedium[]; "artist-credit"?: { artist: { id: string } }[] }
-
-async function fetchMBTracklist(mbid: string): Promise<MBTrack[]> {
-  try {
-    const res = await mbFetch(`/release/${mbid}?inc=recordings&fmt=json`, { revalidate: 86400 });
-    if (!res.ok) return [];
-    const data: MBRelease = await res.json();
-    return data.media?.flatMap((m) => m.tracks) ?? [];
-  } catch { return []; }
-}
-
-// When mbid is unknown, search MB by title + artist, fetch the top release,
-// and return both the tracklist and the release ID so we can cache it.
-async function fetchMBTracklistBySearch(
-  title: string,
-  artist: string,
-): Promise<{ tracks: MBTrack[]; mbid: string | null }> {
-  try {
-    const q = encodeURIComponent(`release:"${title}" AND artist:"${artist}"`);
-    const searchRes = await mbFetch(`/release/?query=${q}&limit=1&fmt=json`, { revalidate: 86400 });
-    if (!searchRes.ok) return { tracks: [], mbid: null };
-    const searchData = await searchRes.json();
-    const releaseId: string | undefined = searchData.releases?.[0]?.id;
-    if (!releaseId) return { tracks: [], mbid: null };
-
-    const tracks = await fetchMBTracklist(releaseId);
-    return { tracks, mbid: releaseId };
-  } catch { return { tracks: [], mbid: null }; }
-}
-
-interface DiscogsVersion {
-  id: number;
-  country: string;
-  year: number | null;
-  label: string | null;
-  catno: string | null;
-  format: string | null;
-  major_formats: string[];
-}
-
-async function fetchDiscogsVersions(discogsId: string): Promise<DiscogsVersion[]> {
-  if (!discogsId.match(/^\d+$/)) return [];
-  try {
-    const res = await discogsFetch(`/masters/${discogsId}/versions?per_page=25`, { revalidate: 86400 });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.versions ?? []).slice(0, 25);
-  } catch { return []; }
 }
 
 // The fan columns a public page may load: never tokens or payment ids.
@@ -203,61 +159,65 @@ async function ensureSpotifyAlbum(discogsId: string): Promise<void> {
   await ensureSpotifyAlbumViaMB(discogsId, spotifyId);
 }
 
-// When a mb: discogsId isn't in the DB, fetch the release group from MusicBrainz and upsert.
-async function ensureMBAlbum(discogsId: string): Promise<void> {
-  if (!discogsId.toLowerCase().startsWith("mb:")) return;
-  const mbid = discogsId.slice(3); // strip "mb:"
-  if (!mbid) return;
+const NO_IDS = { discogsMasterId: null, discogsReleaseId: null, mbReleaseGroupId: null, mbReleaseId: null };
 
-  // Retry up to 3 times with backoff — MB rate-limits at 1 req/sec and the
-  // artist page already fires 2 requests, so the first attempt often gets 429.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 1100 * attempt));
-    try {
-      const rgRes = await mbFetch(`/release-group/${mbid}?inc=artist-credits&fmt=json`, { revalidate: 86400 });
-      if (rgRes.status === 429) continue; // rate-limited — wait and retry
-      if (!rgRes.ok) return;
-      const rg = await rgRes.json();
-
-      const title = rg.title ?? "Unknown Album";
-      const artist = rg["artist-credit"]?.[0]?.artist?.name
-        ?? rg["artist-credit"]?.[0]?.name
-        ?? "Unknown Artist";
-      const artistMbid = rg["artist-credit"]?.[0]?.artist?.id ?? null;
-      const releaseYear = rg["first-release-date"]
-        ? parseInt(rg["first-release-date"].slice(0, 4))
-        : null;
-      const coverUrl = `https://coverartarchive.org/release-group/${mbid}/front`;
-
-      await prisma.album.upsert({
-        where: { discogsId },
-        update: { title, artist, artistMbid, releaseYear },
-        create: { discogsId, title, artist, artistMbid, releaseYear, coverUrl, genre: null, label: null },
-      });
-      return; // success
-    } catch { return; }
-  }
+// When a mb: discogsId isn't in the DB, fetch the release group from
+// MusicBrainz and save it through the one-album-per-record path, so a record
+// we already hold under another address is reused, not copied.
+// Returns the album's address.
+async function ensureMBAlbum(discogsId: string): Promise<string | null> {
+  if (!discogsId.toLowerCase().startsWith("mb:")) return null;
+  const mbid = discogsId.slice(3).toLowerCase(); // strip "mb:"
+  if (!/^[0-9a-f-]{36}$/.test(mbid)) return null;
+  try {
+    const rgRes = await mbFetch(`/release-group/${mbid}?inc=artist-credits&fmt=json`, { revalidate: 86400 });
+    if (!rgRes.ok) return null;
+    const rg = await rgRes.json();
+    const input: AlbumInput = {
+      ...NO_IDS,
+      discogsId,
+      title: String(rg.title ?? "Unknown Album").slice(0, 300),
+      artist: String(rg["artist-credit"]?.[0]?.artist?.name ?? rg["artist-credit"]?.[0]?.name ?? "Unknown Artist").slice(0, 300),
+      releaseYear: rg["first-release-date"] ? parseInt(rg["first-release-date"].slice(0, 4)) || null : null,
+      coverUrl: null, // checked and filled by the catalog fill
+      label: null,
+      genre: null,
+      genres: [],
+      mbid: null,
+      mbReleaseGroupId: mbid,
+    };
+    const album = await upsertSharedAlbum(input);
+    const artistMbid = rg["artist-credit"]?.[0]?.artist?.id;
+    if (!album.artistMbid && typeof artistMbid === "string") {
+      await prisma.album.update({ where: { id: album.id }, data: { artistMbid } }).catch(() => {});
+    }
+    return album.discogsId;
+  } catch { return null; }
 }
 
-// Auto-create a DB entry for numeric Discogs master IDs.
-async function ensureDiscogsAlbum(discogsId: string): Promise<void> {
-  if (!/^\d+$/.test(discogsId)) return;
+// Same for a numeric Discogs master ID.
+async function ensureDiscogsAlbum(discogsId: string): Promise<string | null> {
+  if (!/^\d+$/.test(discogsId)) return null;
   try {
-    if (!discogsConfigured()) return;
+    if (!discogsConfigured()) return null;
     const res = await discogsFetch(`/masters/${discogsId}`, { revalidate: 86400 });
-    if (!res.ok) return;
+    if (!res.ok) return null;
     const data = await res.json();
-    const title      = data.title ?? "Unknown Album";
-    const artist     = data.artists?.[0]?.name?.replace(/\s*\(\d+\)$/, "").trim() ?? "Unknown Artist";
-    const releaseYear = data.year ? parseInt(String(data.year)) : null;
-    const coverUrl   = data.images?.[0]?.uri ?? null;
-    const genre      = data.genres?.[0] ?? null;
-    await prisma.album.upsert({
-      where:  { discogsId },
-      update: { title, artist, releaseYear, coverUrl, genre },
-      create: { discogsId, discogsMasterId: discogsId, title, artist, releaseYear, coverUrl, genre, label: null },
+    const album = await upsertSharedAlbum({
+      ...NO_IDS,
+      discogsId,
+      discogsMasterId: discogsId,
+      title: String(data.title ?? "Unknown Album").slice(0, 300),
+      artist: data.artists?.[0]?.name ? cleanDiscogsName(data.artists[0].name).slice(0, 300) : "Unknown Artist",
+      releaseYear: data.year ? parseInt(String(data.year)) || null : null,
+      coverUrl: null, // checked and filled by the catalog fill
+      label: null,
+      genre: data.genres?.[0] ?? null,
+      genres: [],
+      mbid: null,
     });
-  } catch { /* non-fatal */ }
+    return album.discogsId;
+  } catch { return null; }
 }
 
 // Given a discogsId (any format) that the self-heal attempts above couldn't
@@ -406,22 +366,17 @@ export default async function AlbumPage({ params, searchParams }: Props) {
     }) ?? null;
   }
 
-  // Self-heal for mb: release group IDs linked from the artist discography.
-  if (!album && discogsId.toLowerCase().startsWith("mb:")) {
-    await ensureMBAlbum(discogsId);
-    album = await prisma.album.findUnique({
-      where: { discogsId },
-      include: ALBUM_INCLUDES,
-    }) ?? null;
-  }
-
-  // Self-heal for numeric Discogs master IDs — fetch from Discogs and upsert.
-  if (!album && /^\d+$/.test(discogsId)) {
-    await ensureDiscogsAlbum(discogsId);
-    album = await prisma.album.findUnique({
-      where: { discogsId },
-      include: ALBUM_INCLUDES,
-    }) ?? null;
+  // Self-heal for mb: release group IDs (artist discography links) and
+  // numeric Discogs master IDs: save the album, then show it. If we already
+  // held the record under another address, go there.
+  if (!album && (discogsId.toLowerCase().startsWith("mb:") || /^\d+$/.test(discogsId))) {
+    const slug = discogsId.toLowerCase().startsWith("mb:")
+      ? await ensureMBAlbum(discogsId)
+      : await ensureDiscogsAlbum(discogsId);
+    if (slug && slug !== discogsId) redirect(`/album/${encodeURIComponent(slug)}`);
+    if (slug) {
+      album = await prisma.album.findUnique({ where: { discogsId: slug }, include: ALBUM_INCLUDES }) ?? null;
+    }
   }
 
   // Nothing we can do — the ID is unrecognised or every API call failed.
@@ -463,65 +418,36 @@ export default async function AlbumPage({ params, searchParams }: Props) {
   const inCollection = (currentUser?.collection.length ?? 0) > 0;
   const inWantlist = (currentUser?.wantlist.length ?? 0) > 0;
 
-  // Self-heal missing artistMbid — look up by name and cache it
-  if (!album.artistMbid) {
-    try {
-      const q = encodeURIComponent(`artist:"${album.artist}"`);
-      const res = await mbFetch(`/artist?query=${q}&limit=5&fmt=json`, { revalidate: 86400 });
-      if (res.ok) {
-        const data = await res.json();
-        // Prefer artists (not labels/etc) with a high score
-        const match = (data.artists ?? []).find(
-          (a: { id: string; type?: string; score?: number }) =>
-            !a.type || a.type === "Group" || a.type === "Person"
-        );
-        const mbid: string | undefined = match?.id;
-        if (mbid) {
-          await prisma.album.update({ where: { id: album.id }, data: { artistMbid: mbid } });
-          album = { ...album, artistMbid: mbid };
-        }
-      }
-    } catch { /* non-fatal */ }
+  // Ours first: the page reads our copy. An album we've never filled is
+  // filled now (within a time budget); an old copy is refreshed after the
+  // page is sent, so nobody waits on Discogs or MusicBrainz for it.
+  // An album that was part-filled (a source was busy) has something to show,
+  // so it's retried in the background too.
+  const state = catalogState(album);
+  if (state === "never" && album.tracklist == null) {
+    await fillAlbumFromSources(album.id, { signal: AbortSignal.timeout(FIRST_FILL_BUDGET_MS) }).catch(() => null);
+    album = await prisma.album.findUnique({ where: { id: album.id }, include: ALBUM_INCLUDES }) ?? album;
+  } else if (state !== "fresh") {
+    const id = album.id;
+    after(() => fillAlbumFromSources(id, { signal: AbortSignal.timeout(20_000) }).then(() => undefined, () => undefined));
+  } else if (!album.coverCopyUrl && album.coverThumbUrl) {
+    // Filled, but our small copy of the cover is missing (storage was busy or not set up then)
+    const { id, coverThumbUrl } = album;
+    after(async () => {
+      const copy = await copySmallCover(id, coverThumbUrl, { signal: AbortSignal.timeout(10_000) });
+      if (copy) await prisma.album.update({ where: { id }, data: { coverCopyUrl: copy } }).catch(() => null);
+    });
   }
 
-  // Fetch track listing and pressings.
-  // If album.mbid is missing (e.g. added via Spotify search), search MB by
-  // title+artist to find the release, then cache the mbid for future loads.
-  let trackResult: { tracks: MBTrack[]; mbid: string | null };
-  if (album.mbid) {
-    trackResult = { tracks: await fetchMBTracklist(album.mbid), mbid: album.mbid };
-  } else {
-    trackResult = await fetchMBTracklistBySearch(album.title, album.artist);
-    if (trackResult.mbid) {
-      // Cache for future page loads — non-fatal if it fails
-      await prisma.album.update({ where: { id: album.id }, data: { mbid: trackResult.mbid } }).catch(() => {});
-    }
-  }
-
-  // Auto-fetch genres from MusicBrainz if not yet stored
-  const effectiveMbid = album.mbid ?? trackResult.mbid;
-  if (album.genres.length === 0 && effectiveMbid) {
-    try {
-      const gRes = await mbFetch(`/release/${effectiveMbid}?inc=genres&fmt=json`, { revalidate: 86400 });
-      if (gRes.ok) {
-        const gData = await gRes.json();
-        const fetchedGenres: string[] = (gData.genres ?? [])
-          .filter((g: { count: number }) => g.count > 0)
-          .sort((a: { count: number }, b: { count: number }) => b.count - a.count)
-          .slice(0, 8)
-          .map((g: { name: string }) => g.name);
-        if (fetchedGenres.length > 0) {
-          await prisma.album.update({ where: { id: album.id }, data: { genres: fetchedGenres } }).catch(() => {});
-          album = { ...album, genres: fetchedGenres };
-        }
-      }
-    } catch { /* non-fatal */ }
-  }
-
-  const [tracks, pressings] = await Promise.all([
-    Promise.resolve(trackResult.tracks),
-    fetchDiscogsVersions(discogsId),
-  ]);
+  const pressings = await prisma.pressing.findMany({
+    where: { albumId: album.id },
+    orderBy: [{ year: { sort: "asc", nulls: "last" } }, { country: "asc" }],
+    take: 100,
+  });
+  const ownedPressingIds = new Set(
+    (currentUser?.collection ?? []).map((c) => c.pressingId).filter((p): p is string => !!p),
+  );
+  const shelvedPressingIds = new Set(album.collection.map((c) => c.pressingId).filter((p): p is string => !!p));
 
   const formattedLogs = album.logs.map((log) => ({
     id: log.id,
@@ -535,20 +461,22 @@ export default async function AlbumPage({ params, searchParams }: Props) {
     user: { username: log.user.username, avatarUrl: log.user.avatarUrl },
   }));
 
-  const formattedTracks = tracks.map((t) => ({
-    position: t.number,
+  const formattedTracks = storedTracks(album.tracklist).map((t) => ({
+    position: t.position,
     title: t.title,
-    length: t.length,
+    length: t.lengthMs ?? undefined,
   }));
 
   const formattedPressings = pressings.map((p) => ({
-    id: String(p.id),
-    country: p.country,
+    id: p.discogsReleaseId ?? p.mbReleaseId ?? p.id,
+    country: p.country ?? "",
     year: p.year,
     label: p.label,
-    catno: p.catno,
-    format: p.major_formats?.[0] ?? p.format,
+    catno: p.catalogNumber,
+    format: p.format,
     variant: null,
+    owned: !!p.discogsReleaseId && ownedPressingIds.has(p.discogsReleaseId),
+    onShelves: !!p.discogsReleaseId && shelvedPressingIds.has(p.discogsReleaseId),
   }));
 
   const formattedComments = album.comments.map((c) => ({
@@ -595,15 +523,8 @@ export default async function AlbumPage({ params, searchParams }: Props) {
         {/* ── Album hero ──────────────────────────── */}
         <div className="ms-album-hero">
           <div>
-            {album.coverUrl ? (
-              <Image src={album.coverUrl} alt={album.title} width={280} height={280}
-                className="object-cover"
-                style={{ width: "100%", borderRadius: 4, border: `2px solid ${C.border}`, display: "block" }} unoptimized />
-            ) : (
-              <div style={{ width: "100%", aspectRatio: "1", background: C.surface, borderRadius: 4, border: `2px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <span style={{ fontFamily: "var(--font-nd-mono)", fontSize: 13, color: C.subtle }}>No art</span>
-              </div>
-            )}
+            <CoverArt src={album.coverUrl} fallback={album.coverCopyUrl} alt={album.title} size={280}
+              style={{ width: "100%", borderRadius: 4, border: `2px solid ${C.border}`, display: "block" }} />
             <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
               {currentUser ? (
                 <AlbumActions
@@ -692,7 +613,7 @@ export default async function AlbumPage({ params, searchParams }: Props) {
               <div className="ms-box">
                 <div className="ms-bar">
                   Pressings{" "}
-                  <span className="cta">{formattedPressings.length} known · {formattedPressings.filter((p) => p.id).length} in system</span>
+                  <span className="cta">{formattedPressings.length} known · {formattedPressings.filter((p) => p.onShelves).length} on fans&apos; shelves</span>
                 </div>
                 <div className="ms-pad">
                   <table className="ms-press">
@@ -710,7 +631,7 @@ export default async function AlbumPage({ params, searchParams }: Props) {
                           <td>
                             <span className="flag">{p.country}</span>{" "}
                             <span style={{ color: C.muted }}>{p.year}</span>
-                            {inCollection && i === 0 && <span className="ms-owned">OWNED</span>}
+                            {p.owned && <span className="ms-owned">OWNED</span>}
                           </td>
                           <td style={{ color: C.muted }}>{p.label}</td>
                           <td className="catno">{p.catno}</td>

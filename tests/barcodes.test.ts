@@ -30,6 +30,15 @@ describe("barcode memory", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("remembers which pressing has the barcode, for albums we hold", async () => {
+    const album = await prisma.album.create({ data: { discogsId: "64712", discogsMasterId: "64712", title: "Maggot Brain", artist: "Funkadelic" } });
+    mockFetch(() => json({ results: [result, { ...result, id: 999, master_id: 1 }] }));
+    await lookupBarcode("075596020727");
+    const pressings = await prisma.pressing.findMany();
+    expect(pressings).toHaveLength(1); // the other result's album isn't in our catalog
+    expect(pressings[0]).toMatchObject({ albumId: album.id, discogsReleaseId: "1234567", barcode: "0075596020727", catalogNumber: "WB 2007" });
+  });
+
   it("tries the UPC-A form when Discogs only knows that one", async () => {
     const calls = mockFetch((url) => json({ results: url.includes("barcode=075596020727&") ? [result] : [] }));
     const got = await lookupBarcode("0075596020727");

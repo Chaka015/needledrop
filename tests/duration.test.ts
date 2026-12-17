@@ -10,7 +10,7 @@ describe("album running time", () => {
     const album = await makeAlbum({ discogsId: "t1", title: "Maggot Brain" });
     const calls = mockFetch((url) =>
       url.includes("query=")
-        ? json({ releases: [{ id: "rel-1" }] })
+        ? json({ releases: [{ id: "rel-1", title: "Maggot Brain", "artist-credit": [{ name: "Funkadelic" }] }] })
         : json({ media: [{ tracks: [{ length: 1_000_000 }, { length: 1_234_000 }] }] }),
     );
     expect(await albumDurationMs(album)).toBe(2_234_000);

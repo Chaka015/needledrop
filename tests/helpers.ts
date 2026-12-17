@@ -13,6 +13,7 @@ export async function resetDb() {
   await prisma.collection.deleteMany();
   await prisma.commentSpin.deleteMany();
   await prisma.albumComment.deleteMany();
+  await prisma.pressing.deleteMany();
   await prisma.albumRedirect.deleteMany();
   await prisma.barcodeLookup.deleteMany();
   await prisma.album.deleteMany();

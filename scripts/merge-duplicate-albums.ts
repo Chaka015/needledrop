@@ -128,6 +128,7 @@ export async function mergeAlbumInto(
 
   await tx.listeningLog.updateMany({ where: { albumId: sourceId }, data: { albumId: targetId } });
   await tx.albumComment.updateMany({ where: { albumId: sourceId }, data: { albumId: targetId } });
+  await tx.pressing.updateMany({ where: { albumId: sourceId }, data: { albumId: targetId } });
   await tx.user.updateMany({ where: { nowSpinning: sourceId }, data: { nowSpinning: targetId } });
 
   // Old links keep working, including links to albums merged into the source before
