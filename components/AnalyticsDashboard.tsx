@@ -18,26 +18,23 @@ const C = {
   accent:        "var(--skin-accent)",
 };
 
+// Record-shop palette: hot pink, sticker yellow, blue, green, ink, then tints
 const GENRE_COLORS = [
-  "#E67E22","#C0392B","#5E9E6E","#7B8FA1","#B8860B",
-  "#8E6B3E","#6B6B8A","#7A9E7E","#A0674B","#5B7FA6",
+  "#E6007E","#FFE14D","#2F6BFF","#22C55E","#111111",
+  "#FF8FC8","#FFB020","#8FB3FF","#9BE7B4","#5D6370",
 ];
 
 // ── Sub-components ──────────────────────────────────────────────────────────
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: C.subtle, marginBottom: 12 }}>
-      {children}
-    </div>
-  );
+  return <h2 className="nd-card-label">{children}</h2>;
 }
 
 function StatCard({ label, value, dim }: { label: string; value: string | number; dim?: boolean }) {
   return (
-    <div style={{ padding: "12px 16px", textAlign: "center", backgroundColor: C.surface, border: `1px solid ${C.border}`, opacity: dim ? 0.65 : 1 }}>
-      <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-nd-mono)", color: C.text, lineHeight: 1 }}>{value}</div>
-      <div style={{ fontSize: 10, fontFamily: "var(--font-nd-mono)", letterSpacing: "0.1em", textTransform: "uppercase", color: C.subtle, marginTop: 4 }}>{label}</div>
+    <div className="nd-statcard" style={{ opacity: dim ? 0.65 : 1 }}>
+      <div className="n">{value}</div>
+      <div className="k">{label}</div>
     </div>
   );
 }
@@ -166,7 +163,7 @@ function CollectionListeningTable({ records, summary, range }: { records: Collec
   }
 
   return (
-    <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+    <section className="nd-card">
       <SectionLabel>Collection Listening</SectionLabel>
 
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2" style={{ marginBottom: 16 }}>
@@ -389,35 +386,29 @@ export default function AnalyticsDashboard(props: DashboardProps) {
   const maxRating = Math.max(...ratingDist.buckets.map((b) => b.count), 1);
 
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: C.bg, color: C.text, fontFamily: "var(--font-nd-sans, Inter, sans-serif)" }}>
-      <div style={{ maxWidth: 1152, margin: "0 auto", padding: "40px 24px" }}>
+    <div style={{ minHeight: "100vh", backgroundColor: C.bg, color: C.text }}>
+      <div className="ms-page">
 
         {/* Header */}
         <div style={{ marginBottom: 32 }}>
-          <Link href={`/${username}`} style={{ fontFamily: "var(--font-nd-mono)", fontSize: 11, letterSpacing: "0.1em", textTransform: "uppercase", color: C.subtle, textDecoration: "none", display: "inline-block", marginBottom: 8 }}>
+          <Link href={`/${username}`} className="ms-back">
             ← {username}
           </Link>
-          <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: C.text, margin: 0 }}>Listening Analytics</h1>
+          <h1 className="ms-h1" style={{ margin: 0 }}>Listening analytics</h1>
         </div>
 
         {/* ── Time Range Selector ──────────────────────────── */}
         <div style={{ display: "flex", gap: 8, marginBottom: 28 }}>
           {RANGES.map((r) => (
-            <button key={r.key} onClick={() => setRange(r.key)}
-              style={{
-                fontFamily: "var(--font-nd-mono)", fontSize: 11, letterSpacing: "0.1em", textTransform: "uppercase",
-                padding: "7px 16px", borderRadius: 4, border: `1px solid ${r.key === range ? C.accent : C.border}`,
-                background: r.key === range ? C.accent : "transparent",
-                color: r.key === range ? "#fff" : C.muted,
-                cursor: "pointer", transition: "all 100ms",
-              }}>
+            <button key={r.key} type="button" onClick={() => setRange(r.key)} aria-pressed={r.key === range}
+              className={"nd-chip" + (r.key === range ? " on" : "")}>
               {r.label}
             </button>
           ))}
         </div>
 
         {/* ── Stat Strip ──────────────────────────────────── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-7">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-10">
           <StatCard label="Total Spins" value={stats.total} />
           <StatCard label="Physical" value={stats.physical} />
           <StatCard label="Streaming" value={stats.streaming} />
@@ -428,7 +419,7 @@ export default function AnalyticsDashboard(props: DashboardProps) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4 items-start">
 
           {/* Genre Breakdown */}
-          <section className="lg:col-span-2" style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+          <section className="lg:col-span-2 nd-card">
             <SectionLabel>Genre Breakdown</SectionLabel>
             {genres.length === 0 ? (
               <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 12, color: C.subtle, padding: "16px 0" }}>
@@ -471,7 +462,7 @@ export default function AnalyticsDashboard(props: DashboardProps) {
           </section>
 
           {/* Listening Velocity */}
-          <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+          <section className="nd-card">
             <SectionLabel>Listening Velocity</SectionLabel>
             <VelocityChart data={velocity} />
             <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, color: C.subtle, marginTop: 8, textAlign: "center" }}>
@@ -487,7 +478,7 @@ export default function AnalyticsDashboard(props: DashboardProps) {
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
             {/* Format Preference */}
-            <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+            <section className="nd-card">
               <SectionLabel>Format Preference Score</SectionLabel>
               {formatPreference.length === 0 ? (
                 <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 12, color: C.subtle }}>Not enough data (need ≥2 listens per format).</div>
@@ -514,7 +505,7 @@ export default function AnalyticsDashboard(props: DashboardProps) {
             </section>
 
             {/* Decade Breakdown */}
-            <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+            <section className="nd-card">
               <SectionLabel>Decade Breakdown</SectionLabel>
               {decades.length === 0 ? (
                 <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 12, color: C.subtle }}>No release year data available.</div>
@@ -541,29 +532,29 @@ export default function AnalyticsDashboard(props: DashboardProps) {
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
             {/* Collection Breadth */}
-            <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+            <section className="nd-card">
               <SectionLabel>Collection Breadth · All Time</SectionLabel>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
                 <div style={{ textAlign: "center" }}>
-                  <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 28, fontWeight: 700, color: C.text, lineHeight: 1 }}>{collectionBreadth.artists}</div>
+                  <div style={{ fontFamily: "var(--font-nd-serif)", fontSize: 40, fontWeight: 400, color: C.text, lineHeight: 1 }}>{collectionBreadth.artists}</div>
                   <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: C.subtle, marginTop: 4 }}>Artists</div>
                 </div>
                 <div style={{ textAlign: "center" }}>
-                  <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 28, fontWeight: 700, color: C.text, lineHeight: 1 }}>{collectionBreadth.albums}</div>
+                  <div style={{ fontFamily: "var(--font-nd-serif)", fontSize: 40, fontWeight: 400, color: C.text, lineHeight: 1 }}>{collectionBreadth.albums}</div>
                   <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: C.subtle, marginTop: 4 }}>Albums</div>
                 </div>
                 <div style={{ textAlign: "center" }}>
-                  <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 28, fontWeight: 700, color: C.accent, lineHeight: 1 }}>{collectionBreadth.avgPerArtist}</div>
+                  <div style={{ fontFamily: "var(--font-nd-serif)", fontSize: 40, fontWeight: 400, color: C.accent, lineHeight: 1 }}>{collectionBreadth.avgPerArtist}</div>
                   <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: C.subtle, marginTop: 4 }}>Avg / Artist</div>
                 </div>
               </div>
             </section>
 
             {/* Wantlist Overlap */}
-            <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+            <section className="nd-card">
               <SectionLabel>Wantlist Overlap</SectionLabel>
               <div style={{ marginBottom: 12 }}>
-                <span style={{ fontFamily: "var(--font-nd-mono)", fontSize: 36, fontWeight: 700, color: C.accent }}>{wantlistOverlap.pct.toFixed(1)}</span>
+                <span style={{ fontFamily: "var(--font-nd-serif)", fontSize: 48, fontWeight: 400, color: C.accent }}>{wantlistOverlap.pct.toFixed(1)}</span>
                 <span style={{ fontFamily: "var(--font-nd-mono)", fontSize: 16, color: C.muted, marginLeft: 4 }}>%</span>
               </div>
               <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 11, color: C.subtle, lineHeight: 1.6 }}>
@@ -577,7 +568,7 @@ export default function AnalyticsDashboard(props: DashboardProps) {
             </section>
 
             {/* Monthly Calendar */}
-            <section>
+            <section className="nd-card nd-card-flush">
               <SectionLabel>Monthly Activity · {new Date(calendarYear, calendarMonth).toLocaleString("default", { month: "long", year: "numeric" })}</SectionLabel>
               <MonthlyCalendarChart dailyData={dailyData} year={calendarYear} month={calendarMonth} />
             </section>
@@ -592,7 +583,7 @@ export default function AnalyticsDashboard(props: DashboardProps) {
         {/* ── Top Artists + Top Albums ─────────────────────── */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
 
-          <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+          <section className="nd-card">
             <SectionLabel>Top Artists</SectionLabel>
             {topArtists.length === 0 ? (
               <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 12, color: C.subtle }}>No listens in this period.</div>
@@ -613,7 +604,7 @@ export default function AnalyticsDashboard(props: DashboardProps) {
             )}
           </section>
 
-          <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+          <section className="nd-card">
             <SectionLabel>Top Albums</SectionLabel>
             {topAlbums.length === 0 ? (
               <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 12, color: C.subtle }}>No listens in this period.</div>
@@ -650,7 +641,7 @@ export default function AnalyticsDashboard(props: DashboardProps) {
         {/* ── Format Breakdown + Rating Distribution ───────── */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-          <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+          <section className="nd-card">
             <SectionLabel>Format Breakdown</SectionLabel>
             {formatBreakdown.length === 0 ? (
               <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 12, color: C.subtle }}>No data.</div>
@@ -671,11 +662,11 @@ export default function AnalyticsDashboard(props: DashboardProps) {
             )}
           </section>
 
-          <section style={{ backgroundColor: C.surface, border: `1px solid ${C.border}`, padding: 20 }}>
+          <section className="nd-card">
             <SectionLabel>Rating Distribution</SectionLabel>
             {ratingDist.avgRating !== null && (
               <div style={{ marginBottom: 16 }}>
-                <span style={{ fontFamily: "var(--font-nd-mono)", fontSize: 28, fontWeight: 700, color: C.accent }}>{ratingDist.avgRating.toFixed(2)}</span>
+                <span style={{ fontFamily: "var(--font-nd-serif)", fontSize: 40, fontWeight: 400, color: C.accent }}>{ratingDist.avgRating.toFixed(2)}</span>
                 <span style={{ fontFamily: "var(--font-nd-mono)", fontSize: 11, color: C.subtle, marginLeft: 8 }}>avg rating ({ratingDist.ratedCount} rated)</span>
               </div>
             )}
