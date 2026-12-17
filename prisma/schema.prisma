@@ -100,7 +100,18 @@ model Album {
   discogsReleaseId String?
   mbReleaseGroupId String?     @unique
   mbReleaseId      String?
+  // Own the catalog: what each source says, kept side by side and read by
+  // the album page instead of asking Discogs and MusicBrainz on every view.
+  tracklist        Json?       // [{ position, title, lengthMs }]
+  tracklistSource  String?     // "musicbrainz" | "discogs"
+  discogsGenres    String[]    @default([])
+  discogsStyles    String[]    @default([])
+  mbGenres         String[]    @default([])
+  coverSource      String?     // "discogs" | "coverartarchive" | "fan" | "spotify"
+  coverThumbUrl    String?     // small version for lists
+  catalogFetchedAt DateTime?   // last time we filled this album from the sources
   comments      AlbumComment[]
+  pressings     Pressing[]
   collection    Collection[]
   logs          ListeningLog[]
   mixItems      MixItem[]
@@ -108,6 +119,31 @@ model Album {
 
   @@index([discogsReleaseId])
   @@index([mbReleaseId])
+  @@index([catalogFetchedAt])
+}
+
+// One pressing (a Discogs release / MusicBrainz release) of an album. A fan's
+// copy points at it through Collection.pressingId, which holds the Discogs
+// release ID, so it joins on discogsReleaseId.
+model Pressing {
+  id               String   @id @default(cuid())
+  albumId          String
+  source           String   // "discogs" | "musicbrainz"
+  discogsReleaseId String?  @unique
+  mbReleaseId      String?  @unique
+  title            String?
+  label            String?
+  catalogNumber    String?
+  country          String?
+  year             Int?
+  format           String?
+  barcode          String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  album            Album    @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@index([albumId])
+  @@index([barcode])
 }
 
 model Spin {

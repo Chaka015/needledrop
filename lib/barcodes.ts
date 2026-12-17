@@ -9,6 +9,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { discogsFetch, type DiscogsSearchResult } from "@/lib/discogs";
 import { safeCoverUrl } from "@/lib/albumWrites";
+import { savePressingRows } from "@/lib/catalog";
 
 export interface BarcodeCandidate {
   releaseId: string;
@@ -101,5 +102,37 @@ export async function lookupBarcode(
       update: { results: json, fetchedAt: now },
     })
     .catch(() => null); // saving is a nice-to-have
+  await rememberPressings(code, candidates).catch(() => 0);
   return { candidates, fromCache: false };
+}
+
+/**
+ * Pressings this barcode belongs to, for albums already in our catalog: saved
+ * with the barcode, so the album page knows which pressing has which code.
+ */
+async function rememberPressings(code: string, candidates: BarcodeCandidate[]): Promise<number> {
+  const masterIds = [...new Set(candidates.map((c) => c.masterId).filter((m): m is string => !!m))];
+  const releaseIds = candidates.map((c) => c.releaseId);
+  if (releaseIds.length === 0) return 0;
+  const albums = await prisma.album.findMany({
+    where: { OR: [{ discogsMasterId: { in: masterIds } }, { discogsReleaseId: { in: releaseIds } }] },
+    select: { id: true, discogsMasterId: true, discogsReleaseId: true },
+  });
+  const rows = candidates.flatMap((c) => {
+    const album = albums.find((a) => (c.masterId && a.discogsMasterId === c.masterId) || a.discogsReleaseId === c.releaseId);
+    if (!album) return [];
+    return [{
+      albumId: album.id,
+      source: "discogs" as const,
+      discogsReleaseId: c.releaseId,
+      title: c.title.slice(0, 300),
+      label: c.label?.slice(0, 200) ?? null,
+      catalogNumber: c.catalogNumber?.slice(0, 100) ?? null,
+      country: null,
+      year: c.releaseYear,
+      format: c.format?.slice(0, 60) ?? null,
+      barcode: code,
+    }];
+  });
+  return savePressingRows(rows);
 }

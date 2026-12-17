@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { discogsConfigured, discogsFetch } from "@/lib/discogs";
 import { cleanDiscogsName, fillEmptyFields, safeCoverUrl, sameRecord, upsertSharedAlbum } from "@/lib/albumWrites";
+import { savePressingRows, type PressingInput } from "@/lib/catalog";
 
 // Each request imports a few pages and tells the client where to carry on,
 // so a big collection never runs into the function time limit.
@@ -26,6 +27,7 @@ interface DiscogsCollectionItem {
     labels?: { name: string; catno?: string }[];
     genres?: string[];
     styles?: string[];
+    formats?: { name?: string }[];
   };
 }
 
@@ -60,6 +62,23 @@ function toAlbum(item: DiscogsCollectionItem) {
     label: info.labels?.[0]?.name ? cleanDiscogsName(info.labels[0].name).slice(0, 200) : null,
     genre: info.genres?.[0] ?? null,
     genres,
+  };
+}
+
+/** The exact pressing a fan owns, for our Pressing table. */
+function toPressing(item: DiscogsCollectionItem): PressingInput {
+  const info = item.basic_information;
+  const catno = info.labels?.[0]?.catno;
+  return {
+    source: "discogs",
+    discogsReleaseId: String(info.id),
+    title: info.title ? info.title.slice(0, 300) : null,
+    label: info.labels?.[0]?.name ? cleanDiscogsName(info.labels[0].name).slice(0, 200) : null,
+    catalogNumber: catno && catno.toLowerCase() !== "none" ? catno.slice(0, 100) : null,
+    country: null, // not in Discogs' collection listing; filled from the master's versions
+    year: info.year && info.year > 0 ? info.year : null,
+    format: info.formats?.[0]?.name?.slice(0, 60) ?? null,
+    barcode: null,
   };
 }
 
@@ -191,6 +210,13 @@ export async function POST(req: Request) {
         .filter((r) => albumIdFor.has(r.discogsId))
         .map((r) => ({ userId: user.id, albumId: albumIdFor.get(r.discogsId)!, pressingId: r.pressingId }));
       const added = await prisma.collection.createMany({ data: shelf, skipDuplicates: true });
+
+      // Every pressing on this page goes in our catalog, under its album
+      const pressings = items.flatMap((item) => {
+        const albumId = item?.basic_information?.id ? albumIdFor.get(toAlbum(item).discogsId) : undefined;
+        return albumId ? [{ ...toPressing(item), albumId }] : [];
+      });
+      await savePressingRows(pressings).catch(() => 0);
       imported += added.count;
       skipped += shelf.length - added.count;
     }

@@ -49,6 +49,12 @@ describe("Discogs import: one album per record", () => {
     const single = shelf.find((s) => s.album.title === "Rare Single")!;
     expect(single.album).toMatchObject({ discogsId: "222", discogsReleaseId: "222", discogsMasterId: null });
     expect(await prisma.album.count()).toBe(2);
+    // Every pressing is in our catalog, under its album
+    const pressings = await prisma.pressing.findMany({ orderBy: { discogsReleaseId: "asc" } });
+    expect(pressings.map((p) => [p.discogsReleaseId, p.albumId])).toEqual([
+      ["1234567", dug.id], ["222", single.albumId], ["7654321", dug.id],
+    ]);
+    expect(pressings[0]).toMatchObject({ label: "Westbound", year: 1971, source: "discogs" });
   });
 
   it("matches albums saved by release ID before this change", async () => {
