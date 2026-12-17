@@ -1,4 +1,5 @@
 ﻿import { prisma } from "@/lib/prisma";
+import { isOnAir, onAirCutoff } from "@/lib/nowSpinning";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import ActivityFeed from "@/components/ActivityFeed";
@@ -26,23 +27,23 @@ export default async function ActivityPage() {
   const followingIds = currentUser.following.map((f) => f.followingId);
   const LIMIT = 40;
 
-  // Live listeners — same 60-minute rule as the landing page
-  const sixtyMinutesAgo = new Date(Date.now() - 60 * 60 * 1000);
-  const liveListeners = await prisma.user.findMany({
-    where: { nowSpinning: { not: null }, nowSpinningAt: { gte: sixtyMinutesAgo } },
+  // Live listeners: on air for the album's running time, same rule as the
+  // profile and the landing page (lib/nowSpinning)
+  const maybeLive = await prisma.user.findMany({
+    where: { nowSpinning: { not: null }, nowSpinningAt: { gte: onAirCutoff() } },
     orderBy: { nowSpinningAt: "desc" },
-    take: 10,
-    select: { ...FEED_FAN, nowSpinning: true },
+    take: 40,
+    select: { ...FEED_FAN, nowSpinning: true, nowSpinningAt: true },
   });
-  const liveAlbumIds = liveListeners.map((u) => u.nowSpinning).filter((id): id is string => !!id);
+  const liveAlbumIds = maybeLive.map((u) => u.nowSpinning).filter((id): id is string => !!id);
   const liveAlbums = liveAlbumIds.length > 0
     ? await prisma.album.findMany({ where: { id: { in: liveAlbumIds } } })
     : [];
   const liveAlbumById = new Map(liveAlbums.map((a) => [a.id, a]));
-  const liveListenersWithAlbum = liveListeners.map((u) => ({
-    user: u,
-    album: u.nowSpinning ? liveAlbumById.get(u.nowSpinning) ?? null : null,
-  }));
+  const liveListenersWithAlbum = maybeLive
+    .map((u) => ({ user: u, album: u.nowSpinning ? liveAlbumById.get(u.nowSpinning) ?? null : null }))
+    .filter((r) => r.album && isOnAir(r.user.nowSpinningAt, r.album))
+    .slice(0, 10);
 
   // Fetch all event types for both friend + global streams
   async function fetchStream(userIds: string[] | null): Promise<FeedItem[]> {

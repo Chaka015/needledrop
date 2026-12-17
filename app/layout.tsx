@@ -4,6 +4,7 @@ import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { isOnAir, onAirCutoff } from "@/lib/nowSpinning";
 import Navbar from "@/components/Navbar";
 import SpotifyAutoSync from "@/components/SpotifyAutoSync";
 import { SPOTIFY_ENABLED } from "@/lib/features";
@@ -95,15 +96,14 @@ export default async function RootLayout({
       }
 
       if (user.nowSpinning) {
-        const sixtyMinutesAgo = new Date(Date.now() - 60 * 60 * 1000);
-        nowSpinningActive = user.nowSpinningAt ? user.nowSpinningAt > sixtyMinutesAgo : false;
-
-        if (nowSpinningActive) {
+        // On air for the album's running time (lib/nowSpinning)
+        if (user.nowSpinningAt && user.nowSpinningAt >= onAirCutoff()) {
           const spinningAlbum = await prisma.album.findUnique({
             where: { id: user.nowSpinning },
-            select: { title: true, artist: true },
+            select: { title: true, artist: true, durationMs: true },
           });
-          if (spinningAlbum) {
+          if (spinningAlbum && isOnAir(user.nowSpinningAt, spinningAlbum)) {
+            nowSpinningActive = true;
             nowSpinning = { title: spinningAlbum.title, artist: spinningAlbum.artist };
           }
         }
