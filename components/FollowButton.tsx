@@ -14,9 +14,12 @@ const C = {
 export default function FollowButton({
   targetUserId,
   initialIsFollowing,
+  className,
 }: {
   targetUserId: string;
   initialIsFollowing: boolean;
+  /** Style it with these classes instead of the default look. */
+  className?: string;
 }) {
   const [isFollowing, setIsFollowing] = useState(initialIsFollowing);
   const [loading, setLoading] = useState(false);
@@ -33,6 +36,15 @@ export default function FollowButton({
       setIsFollowing(data.following);
     }
     setLoading(false);
+  }
+
+  if (className) {
+    return (
+      <button type="button" onClick={handleClick} disabled={loading} aria-pressed={isFollowing}
+        className={`${className}${isFollowing ? "" : " primary"}`}>
+        {isFollowing ? "Listening" : "Follow"}
+      </button>
+    );
   }
 
   return (

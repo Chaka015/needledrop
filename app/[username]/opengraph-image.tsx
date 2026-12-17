@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { prisma } from "@/lib/prisma";
+import { isOnAir, onAirCutoff } from "@/lib/nowSpinning";
 import {
   ACCENT, Cover, DefaultCard, Frame, INK, MONO, MUTED, OG_SIZE, WHITE, Wordmark,
   fetchCover, fetchCovers, fitSize, loadFonts, plural, truncate,
@@ -34,7 +35,8 @@ export default async function Image({ params }: { params: Promise<{ username: st
 
   if (!user) return new ImageResponse(<DefaultCard covers={[]} />, { ...size, fonts });
 
-  const onAir = !!(user.nowSpinning && user.nowSpinningAt && user.nowSpinningAt > new Date(Date.now() - 60 * 60 * 1000));
+  // Could still be on air (the longest spin); the album's own length decides below.
+  const onAir = !!(user.nowSpinning && user.nowSpinningAt && user.nowSpinningAt >= onAirCutoff());
 
   // No Top 5 picked yet → the latest additions stand in
   let shelfUrls = user.collection.map((c) => c.album.coverUrl);
@@ -51,7 +53,9 @@ export default async function Image({ params }: { params: Promise<{ username: st
   const [listens, spinning] = await Promise.all([
     prisma.listeningLog.count({ where: { userId: user.id, userDeleted: false } }).catch(() => 0),
     onAir
-      ? prisma.album.findUnique({ where: { id: user.nowSpinning! }, select: { title: true, artist: true, coverUrl: true } }).catch(() => null)
+      ? prisma.album.findUnique({ where: { id: user.nowSpinning! }, select: { title: true, artist: true, coverUrl: true, durationMs: true } })
+          .then((a) => (a && isOnAir(user.nowSpinningAt, a) ? a : null))
+          .catch(() => null)
       : Promise.resolve(null),
   ]);
 

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { isPlaceholderUsername } from "@/lib/usernames";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { isOnAir, onAirCutoff } from "@/lib/nowSpinning";
 import { daysAgo, getHotRightNow, hoursAgo, physicalSpinWhere } from "@/lib/hot";
 
 // Logged-out landing page. Signed-in fans are sent to their profile.
@@ -46,26 +47,34 @@ type OnAirRow = {
 };
 
 async function getOnAir(): Promise<{ live: boolean; rows: OnAirRow[] }> {
-  // Fans who set Now Spinning in the last hour
-  const liveUsers = await prisma.user.findMany({
-    where: { nowSpinning: { not: null }, nowSpinningAt: { gte: hoursAgo(1) } },
+  // Fans whose record is still playing (on air for the album's running time)
+  const maybeLive = await prisma.user.findMany({
+    where: { nowSpinning: { not: null }, nowSpinningAt: { gte: onAirCutoff() } },
     orderBy: { nowSpinningAt: "desc" },
     select: { id: true, username: true, nowSpinning: true, nowSpinningAt: true },
-    take: ON_AIR_COUNT,
+    take: ON_AIR_COUNT * 4,
   });
+  const albums = maybeLive.length > 0
+    ? await prisma.album.findMany({
+        where: { id: { in: maybeLive.map((u) => u.nowSpinning!) } },
+        select: { id: true, title: true, artist: true, coverUrl: true, discogsId: true, durationMs: true },
+      })
+    : [];
+  const byId = new Map(albums.map((a) => [a.id, a]));
+  const liveUsers = maybeLive
+    .filter((u) => isOnAir(u.nowSpinningAt, byId.get(u.nowSpinning!)))
+    .slice(0, ON_AIR_COUNT);
 
   if (liveUsers.length > 0) {
-    const albums = await prisma.album.findMany({
-      where: { id: { in: liveUsers.map((u) => u.nowSpinning!) } },
-      select: { id: true, title: true, artist: true, coverUrl: true, discogsId: true },
-    });
-    const byId = new Map(albums.map((a) => [a.id, a]));
     return {
       live: true,
       rows: liveUsers.map((u) => ({
         key: u.id,
         username: u.username,
-        album: byId.get(u.nowSpinning!) ?? null,
+        album: (() => {
+          const a = byId.get(u.nowSpinning!)!;
+          return { title: a.title, artist: a.artist, coverUrl: a.coverUrl, discogsId: a.discogsId };
+        })(),
         format: null,
         at: u.nowSpinningAt!,
       })),

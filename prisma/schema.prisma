@@ -17,6 +17,7 @@ model User {
   avatarUrl           String?
   nowSpinning         String?
   skin                String?
+  profileSkin         String?          // profile look: shop | night | sale
   nowSpinningSource   String?
   spotifyAccessToken  String?
   spotifyId           String?
@@ -45,6 +46,23 @@ model User {
   wantlist            Wantlist[]
   sentMessages        Message[]        @relation("MessageFrom")
   receivedMessages    Message[]        @relation("MessageTo")
+  guestbook           GuestbookEntry[] @relation("GuestbookProfile")
+  guestbookSigned     GuestbookEntry[] @relation("GuestbookAuthor")
+}
+
+// A note another fan leaves on a profile, 2005 style. The profile's owner and
+// the note's author can take it down.
+model GuestbookEntry {
+  id        String   @id @default(cuid())
+  profileId String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+  profile   User     @relation("GuestbookProfile", fields: [profileId], references: [id], onDelete: Cascade)
+  author    User     @relation("GuestbookAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, createdAt])
+  @@index([authorId, createdAt])
 }
 
 model Message {

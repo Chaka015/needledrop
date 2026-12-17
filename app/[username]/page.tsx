@@ -6,37 +6,28 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import AudioSetupEditor from "@/components/AudioSetupEditor";
-import MyRecordsSection from "@/components/MyRecordsSection";
-import RecentListens from "@/components/RecentListens";
 import FeaturedGrid from "@/components/FeaturedGrid";
-import TopFiveGrid from "@/components/TopFiveGrid";
+import TopFiveList from "@/components/TopFiveList";
+import ProfileSkinSwitch from "@/components/ProfileSkinSwitch";
 import FollowButton from "@/components/FollowButton";
 import MessageButton from "@/components/MessageButton";
-import MixesList from "@/components/MixesList";
-import FlipCounter from "@/components/FlipCounter";
 import QuickLogWidget from "@/components/QuickLogWidget";
 import ProfileShareLink from "@/components/ProfileShareLink";
+import NowSpinningBox, { type LastSpin, type SpinAlbum } from "@/components/NowSpinningBox";
+import ProfileCollection, { type ShelfItem } from "@/components/ProfileCollection";
+import NewMixButton from "@/components/NewMixButton";
+import Guestbook from "@/components/Guestbook";
+import { GUESTBOOK_SHOWN } from "@/lib/guestbook";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
-import { getSkin, skinToVars } from "@/lib/skins";
+import { profileSkin } from "@/lib/profileSkins";
 import { refreshNowPlaying, type NowPlayingInfo } from "@/lib/spotify-server";
 import { SPOTIFY_ENABLED } from "@/lib/features";
+import { isOnAir, spinLengthMs } from "@/lib/nowSpinning";
+import { normaliseFormat } from "@/lib/formats";
 
 interface ProfilePageProps {
   params: Promise<{ username: string }>;
 }
-
-const C = {
-  bg:           "var(--skin-bg)",
-  surface:      "var(--skin-surface)",
-  surfaceRaised:"var(--skin-surface-raised)",
-  border:       "var(--skin-border)",
-  text:         "var(--skin-text)",
-  muted:        "var(--skin-muted)",
-  subtle:       "var(--skin-subtle)",
-  accent:       "var(--skin-accent)",
-  hot:          "var(--skin-hot)",
-};
-
 
 // cache(): generateMetadata and the page share one query per request.
 // select, not include: a public page never loads tokens or payment ids.
@@ -49,34 +40,56 @@ const getProfileUser = cache((username: string) =>
       bio: true,
       avatarUrl: true,
       createdAt: true,
-      skin: true,
+      profileSkin: true,
       nowSpinning: true,
       nowSpinningAt: true,
       spotifyConnected: true,
       audioSetup: true,
-      followers: true,
-      following: true,
+      _count: { select: { followers: true, following: true } },
       logs: {
         where: { userDeleted: false },
         orderBy: { playedAt: "desc" },
-        take: 10,
-        include: { album: true, spins: true },
+        take: 7,
+        select: {
+          id: true,
+          albumId: true,
+          playedAt: true,
+          album: { select: { discogsId: true, title: true, artist: true, coverUrl: true } },
+        },
       },
       collection: {
         orderBy: { addedAt: "desc" },
-        include: { album: true },
+        select: {
+          id: true,
+          albumId: true,
+          addedAt: true,
+          isFeatured: true,
+          featuredPosition: true,
+          pressingId: true,
+          album: {
+            select: {
+              discogsId: true, title: true, artist: true, artistMbid: true, releaseYear: true,
+              coverUrl: true, label: true, genre: true,
+            },
+          },
+        },
       },
       wantlist: {
         orderBy: { addedAt: "desc" },
-        include: { album: true },
+        select: { id: true, albumId: true, album: { select: { discogsId: true, title: true, artist: true, coverUrl: true } } },
       },
       mixes: {
         orderBy: { updatedAt: "desc" },
-        include: {
+        select: {
+          id: true,
+          title: true,
+          isPublic: true,
+          createdAt: true,
+          coverUrl: true,
           items: {
             orderBy: { position: "asc" },
             take: 4,
-            include: { album: { select: { coverUrl: true, title: true, artist: true } } },
+            select: { album: { select: { coverUrl: true, title: true } } },
           },
           _count: { select: { items: true } },
         },
@@ -85,11 +98,19 @@ const getProfileUser = cache((username: string) =>
   })
 );
 
+/** One clock reading per request, shared by every box that shows a time. */
+const requestTime = cache(() => Date.now());
+
 const getListenCount = cache((userId: string) =>
   prisma.listeningLog.count({ where: { userId, userDeleted: false } })
 );
 
-const getAlbumById = cache((id: string) => prisma.album.findUnique({ where: { id } }));
+const getAlbumById = cache((id: string) =>
+  prisma.album.findUnique({
+    where: { id },
+    select: { id: true, discogsId: true, title: true, artist: true, coverUrl: true, durationMs: true },
+  })
+);
 
 export async function generateMetadata({ params }: ProfilePageProps): Promise<Metadata> {
   const { username } = await params;
@@ -101,10 +122,9 @@ export async function generateMetadata({ params }: ProfilePageProps): Promise<Me
     `${user.collection.length.toLocaleString()} records`,
     `${listens.toLocaleString()} listens`,
   ];
-  const onAir = user.nowSpinning && user.nowSpinningAt && user.nowSpinningAt > new Date(Date.now() - 60 * 60 * 1000);
-  if (onAir) {
-    const album = await getAlbumById(user.nowSpinning!);
-    if (album) parts.push(`Now spinning: ${album.artist} — ${album.title}`);
+  if (user.nowSpinning) {
+    const album = await getAlbumById(user.nowSpinning);
+    if (album && isOnAir(user.nowSpinningAt, album)) parts.push(`Now spinning: ${album.artist} — ${album.title}`);
   }
   let description = parts.join(" · ");
   // Room for the bio? Share previews show ~200 characters.
@@ -125,453 +145,350 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const { userId: clerkId } = await auth();
 
   const user = await getProfileUser(username);
-
   if (!user) notFound();
 
   const currentUser = clerkId
-    ? await prisma.user.findUnique({
-        where: { clerkId },
-        select: { id: true, following: { select: { followingId: true } } },
-      })
+    ? await prisma.user.findUnique({ where: { clerkId }, select: { id: true } })
     : null;
-
   const isOwnProfile = currentUser?.id === user.id;
-  // Private mixes show only on their owner's own profile.
-  const mixes = isOwnProfile ? user.mixes : user.mixes.filter((m) => m.isPublic);
-  const isFollowing = currentUser && !isOwnProfile
-    ? currentUser.following.some((f) => f.followingId === user.id)
-    : false;
 
-  const skin = getSkin(user.skin);
-  const skinVars = skinToVars(skin) as React.CSSProperties;
+  const pressingIds = user.collection.map((c) => c.pressingId).filter((id): id is string => !!id);
+  const wants = user.wantlist.slice(0, 3);
 
-  // Stats for odometer — aggregate across ALL logs, not just the 10 fetched for display
-  const [totalMsResult, listensLogged] = await Promise.all([
+  const [
+    totalMsResult, listensLogged, spinCounts, pressings, logFormats, crateMates, latestEntry, isFollowing, wantedOwners, guestbook,
+  ] = await Promise.all([
     prisma.listeningLog.aggregate({ where: { userId: user.id, userDeleted: false }, _sum: { durationMs: true } }),
     getListenCount(user.id),
+    prisma.listeningLog.groupBy({ by: ["albumId"], where: { userId: user.id, userDeleted: false }, _count: { albumId: true } }),
+    pressingIds.length
+      ? prisma.pressing.findMany({ where: { discogsReleaseId: { in: pressingIds } }, select: { discogsReleaseId: true, format: true } })
+      : Promise.resolve([]),
+    // The format the fan last logged each record on, for copies without a known pressing
+    prisma.listeningLog.findMany({
+      where: { userId: user.id, userDeleted: false, format: { not: null } },
+      orderBy: [{ albumId: "asc" }, { playedAt: "desc" }],
+      distinct: ["albumId"],
+      select: { albumId: true, format: true },
+    }),
+    // Top 8: the first eight fans they started listening to
+    prisma.follow.findMany({
+      where: { followerId: user.id },
+      orderBy: { createdAt: "asc" },
+      take: 8,
+      select: { following: { select: { username: true, avatarUrl: true } } },
+    }),
+    prisma.listeningLog.findFirst({
+      where: { userId: user.id, userDeleted: false, AND: [{ review: { not: null } }, { review: { not: "" } }] },
+      orderBy: { playedAt: "desc" },
+      select: { review: true, playedAt: true, album: { select: { discogsId: true, title: true, artist: true } } },
+    }),
+    currentUser && !isOwnProfile
+      ? prisma.follow.findUnique({ where: { followerId_followingId: { followerId: currentUser.id, followingId: user.id } }, select: { id: true } })
+      : Promise.resolve(null),
+    // How many other fans own each of the first few wants
+    wants.length
+      ? prisma.collection.groupBy({ by: ["albumId"], where: { albumId: { in: wants.map((w) => w.albumId) }, userId: { not: user.id } }, _count: { albumId: true } })
+      : Promise.resolve([]),
+    // Null hides the box, e.g. in the minutes between deploy and the guestbook migration
+    Promise.all([
+      prisma.guestbookEntry.findMany({
+        where: { profileId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: GUESTBOOK_SHOWN,
+        select: { id: true, body: true, createdAt: true, authorId: true, author: { select: { username: true } } },
+      }),
+      prisma.guestbookEntry.count({ where: { profileId: user.id } }),
+    ]).catch(() => null),
   ]);
+
   const recordsOwned = user.collection.length;
-  const totalListeningMs = Number(totalMsResult._sum.durationMs ?? BigInt(0));
-  const hoursListened = Math.round(totalListeningMs / 3_600_000);
+  const hoursListened = Math.round(Number(totalMsResult._sum.durationMs ?? BigInt(0)) / 3_600_000);
+
+  // ── Now spinning: the album, for its running time, then "Last spun" ──
+  let nsAlbum: SpinAlbum | null = null;
+  let nsStartedAt: Date | null = null;
+  let nsLengthMs = spinLengthMs(null);
+
+  let nowPlaying: NowPlayingInfo | null = null;
+  if (SPOTIFY_ENABLED && user.spotifyConnected) {
+    try { nowPlaying = await refreshNowPlaying(user.id); } catch { /* Spotify unreachable */ }
+  }
+  if (nowPlaying) {
+    nsAlbum = { discogsId: nowPlaying.discogsId, title: nowPlaying.title, artist: nowPlaying.artist, coverUrl: nowPlaying.coverUrl };
+    nsStartedAt = new Date();
+  } else if (user.nowSpinning && user.nowSpinningAt) {
+    const a = await getAlbumById(user.nowSpinning);
+    if (a) {
+      nsAlbum = { discogsId: a.discogsId, title: a.title, artist: a.artist, coverUrl: a.coverUrl };
+      nsStartedAt = user.nowSpinningAt;
+      nsLengthMs = spinLengthMs(a);
+    }
+  }
+  // Nothing set as Now Spinning, or a newer spin logged since? Their latest
+  // logged spin is what's playing, or was last.
+  let nsLogId: string | null = null;
+  const newerLog = user.logs[0] && (!nsStartedAt || user.logs[0].playedAt.getTime() > nsStartedAt.getTime() + 5 * 60_000);
+  if (!nowPlaying && newerLog) {
+    const l = user.logs[0];
+    const a = await getAlbumById(l.albumId);
+    nsAlbum = l.album;
+    nsStartedAt = l.playedAt;
+    nsLengthMs = spinLengthMs(a);
+    nsLogId = l.id;
+  } else if (user.nowSpinning) {
+    // The log that went with setting Now Spinning: don't repeat it in the last five
+    nsLogId = user.logs.find((l) => l.albumId === user.nowSpinning && nsStartedAt && Math.abs(l.playedAt.getTime() - nsStartedAt.getTime()) < 5 * 60_000)?.id ?? null;
+  }
+  const last5: LastSpin[] = user.logs
+    .filter((l) => l.id !== nsLogId)
+    .slice(0, 5)
+    .map((l) => ({ id: l.id, playedAt: l.playedAt.toISOString(), album: l.album }));
+
+  // ── The shelf ──
+  const formatByPressing = new Map(pressings.map((p) => [p.discogsReleaseId, normaliseFormat(p.format)]));
+  const formatByAlbum = new Map(logFormats.map((l) => [l.albumId, normaliseFormat(l.format)]));
+  const spinsByAlbum = new Map(spinCounts.map((s) => [s.albumId, s._count.albumId]));
+  const shelf: ShelfItem[] = user.collection.map((c) => ({
+    id: c.id,
+    addedAt: c.addedAt.toISOString(),
+    isFeatured: c.isFeatured,
+    format: (c.pressingId ? formatByPressing.get(c.pressingId) : null) ?? formatByAlbum.get(c.albumId) ?? null,
+    spins: spinsByAlbum.get(c.albumId) ?? 0,
+    album: c.album,
+  }));
 
   const featured = user.collection
     .filter((c) => c.isFeatured)
     .sort((a, b) => (a.featuredPosition ?? 999) - (b.featuredPosition ?? 999))
     .slice(0, 5);
-  const latestAdded = user.collection.filter((c) => !c.isFeatured).slice(0, 5);
 
-  const now = new Date();
-  const sixtyMinutesAgo = new Date(now.getTime() - 60 * 60 * 1000);
+  // Private mixes show only on their owner's own profile.
+  const mixes = isOwnProfile ? user.mixes : user.mixes.filter((m) => m.isPublic);
+  const ownersByAlbum = new Map(wantedOwners.map((w) => [w.albumId, w._count.albumId]));
 
-  // Server-side: check Spotify currently-playing (skipped when a physical spin
-  // from the last hour wins, cached for 60s) so the profile reflects the live track.
-  let nowPlaying: NowPlayingInfo | null = null;
-  if (SPOTIFY_ENABLED && user.spotifyConnected) {
-    try { nowPlaying = await refreshNowPlaying(user.id); } catch { /* Spotify unreachable */ }
-  }
+  // Badges are earned from real numbers, never handed out.
+  const cassettes = shelf.filter((s) => s.format === "Cassette").length;
+  const spinMilestone = [1000, 500, 250, 100].find((n) => listensLogged >= n);
+  const badges: string[] = [];
+  if (spinMilestone) badges.push(`${spinMilestone} spins`);
+  if (recordsOwned >= 100) badges.push("Crate digger");
+  if (cassettes >= 3) badges.push("Tape head");
+  if (mixes.length >= 1) badges.push("Mix maker");
+  badges.push(`Est. ${user.createdAt.getFullYear()}`);
 
-  // Prefer live Spotify data; fall back to whatever is in DB
-  let nowSpinningAlbum: { discogsId: string; title: string; artist: string; coverUrl: string | null } | null = null;
-  let nowSpinningIsActive = false;
+  const skin = profileSkin(user.profileSkin);
+  const setup = user.audioSetup;
+  const hasSetup = !!(setup?.turntable || setup?.preamp || setup?.speakers);
 
-  if (nowPlaying) {
-    nowSpinningAlbum = {
-      discogsId: nowPlaying.discogsId,
-      title:     nowPlaying.title,
-      artist:    nowPlaying.artist,
-      coverUrl:  nowPlaying.coverUrl,
-    };
-    nowSpinningIsActive = true;
-  } else if (user.nowSpinning) {
-    const dbAlbum = await getAlbumById(user.nowSpinning);
-    if (dbAlbum) {
-      nowSpinningAlbum = {
-        discogsId: dbAlbum.discogsId,
-        title:     dbAlbum.title,
-        artist:    dbAlbum.artist,
-        coverUrl:  dbAlbum.coverUrl,
-      };
-      nowSpinningIsActive = user.nowSpinningAt ? user.nowSpinningAt > sixtyMinutesAgo : false;
-    }
-  }
-
-  function mapLog(log: NonNullable<typeof user>["logs"][number]) {
-    return {
-      id: log.id,
-      rating: log.rating,
-      review: log.review,
-      format: log.format,
-      source: log.source,
-      playedAt: log.playedAt.toISOString(),
-      spinCount: log.spins.length,
-      userHasSpun: currentUser ? log.spins.some((s) => s.userId === currentUser.id) : false,
-      album: { discogsId: log.album.discogsId, title: log.album.title, artist: log.album.artist, artistMbid: log.album.artistMbid, coverUrl: log.album.coverUrl },
-    };
-  }
-
-  let logs = user.logs.map(mapLog);
-
-  // Pin the Now Spinning log to the top of Recent Listens.
-  // The take:10 query may not include it (e.g. set before our log-on-spin fix),
-  // so we fetch it explicitly and prepend if it's not already first.
-  if (user.nowSpinning) {
-    const nsLog = await prisma.listeningLog.findFirst({
-      where: { userId: user.id, albumId: user.nowSpinning, userDeleted: false },
-      orderBy: { playedAt: "desc" },
-      include: { album: true, spins: true },
-    });
-    if (nsLog && logs[0]?.id !== nsLog.id) {
-      logs = [mapLog(nsLog), ...logs.filter((l) => l.id !== nsLog.id)].slice(0, 10);
-    }
-  }
-
-  // First name for possessives
-  const firstName = user.username;
+  const albumHref = (id: string) => `/album/${encodeURIComponent(id)}`;
 
   return (
-    // The owner's skin dresses the profile body only; the nav keeps the viewer's own skin (decision D7).
-    <div className="min-h-screen" style={{ ...skinVars as React.CSSProperties, backgroundColor: C.bg, color: C.text }}>
-
-      <div className="ms-page profile">
-
-        {/* ── Odometer strip ──────────────────────────────── */}
-        <div className="ms-odo-wrap" style={{ marginBottom: 20 }}>
-          <div className="ms-odo-cell">
-            <div className="k">Records owned</div>
-            <OdometerCell value={recordsOwned} />
-          </div>
-          <div className="ms-odo-cell">
-            <div className="k">Listens logged</div>
-            <OdometerCell value={listensLogged} />
-          </div>
-          <div className="ms-odo-cell">
-            <div className="k">Hours with music</div>
-            <span style={{ display: "inline-flex", alignItems: "flex-end" }}>
-              <OdometerCell value={hoursListened} />
-              <span className="ms-odo-suffix">hrs</span>
-            </span>
-          </div>
-          <div className="ms-odo-cell">
-            <div className="k">Fans</div>
-            <OdometerCell value={user.followers.length} />
-          </div>
+    // The owner's profile skin dresses the profile body only; the nav keeps the viewer's own look (decision D7).
+    <div className="zp-root" data-skin={skin}>
+      <div className="zp-page">
+        <div className="zp-bar">
+          <ProfileSkinSwitch initial={skin} isOwner={isOwnProfile} />
         </div>
 
-        {/* ── Two-column layout ───────────────────────────── */}
-        <div className="ms-cols profile">
-
-          {/* LEFT RAIL */}
-          <div className="ms-stack">
-
-            {/* Avatar + identity card (compact horizontal header on phones) */}
-            <div className="ms-box ms-idcard o-id">
-              {/* Avatar */}
-              <div className="ms-idcard-av">
-                {user.avatarUrl ? (
-                  <Image src={user.avatarUrl} alt={user.username} fill className="object-cover" unoptimized />
-                ) : (
-                  <div style={{ inset: 0, position: "absolute", display: "grid", placeItems: "center" }}>
-                    <span style={{ fontSize: 60, fontWeight: 700, color: C.subtle }}>
-                      {user.username[0].toUpperCase()}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="ms-idcard-body">
-              <div className="ms-pad ms-idcard-text" style={{ paddingBottom: 8 }}>
-                <div className="ms-prof-name">{user.username}</div>
-                {user.bio && <div className="ms-mood"><b>&ldquo;{user.bio}&rdquo;</b></div>}
-              </div>
-
-              {/* Contact buttons */}
-              <div className="ms-contact">
-                {isOwnProfile ? (
-                  <>
-                    <Link href="/settings" className="ms-cbtn">Edit</Link>
-                    <Link href={`/${username}/analytics`} className="ms-cbtn">Record Room</Link>
-                  </>
-                ) : (
-                  <>
-                    <FollowButton targetUserId={user.id} initialIsFollowing={isFollowing} />
-                    <MessageButton username={user.username} />
-                  </>
-                )}
-              </div>
-              </div>
-
-              <ProfileShareLink
-                url={`${SITE_URL}/${user.username}`}
-                label={`${SITE_HOST}/${user.username}`}
-                username={user.username}
-              />
-            </div>
-
-            {/* Stats table */}
-            <div className="ms-box o-stats">
-              <div className="ms-bar">{firstName}&apos;s Stats</div>
-              <table className="ms-stats-table">
-                <tbody>
-                  <tr>
-                    <td>Member since</td>
-                    <td>{new Date(user.createdAt).getFullYear()}</td>
-                  </tr>
-                  <tr className="ms-dup-row">
-                    <td>Records</td>
-                    <td>{user.collection.length.toLocaleString()}</td>
-                  </tr>
-                  <tr className="ms-dup-row">
-                    <td>Listens</td>
-                    <td><Link href={`/${username}/logs`} style={{ color: "var(--skin-accent)" }}>{listensLogged.toLocaleString()}</Link></td>
-                  </tr>
-                  <tr>
-                    <td>Wantlist</td>
-                    <td><Link href={`/${username}/wantlist`} style={{ color: "var(--skin-accent)" }}>{user.wantlist.length.toLocaleString()}</Link></td>
-                  </tr>
-                  <tr>
-                    <td>Following</td>
-                    <td><Link href={`/${username}/following`} style={{ color: "var(--skin-accent)" }}>{user.following.length.toLocaleString()}</Link></td>
-                  </tr>
-                  <tr>
-                    <td>Fans</td>
-                    <td><Link href={`/${username}/followers`} style={{ color: "var(--skin-accent)" }}>{user.followers.length.toLocaleString()}</Link></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Listening time */}
-            <div className="ms-box o-late">
-              <div className="ms-bar">Time with music</div>
-              <div className="ms-pad">
-                <FlipCounter totalMs={totalListeningMs} />
-              </div>
-            </div>
-
-            {/* The Setup */}
-            <div className="ms-box o-late">
-              <div className="ms-bar">The Setup</div>
-              {isOwnProfile ? (
-                <div className="ms-pad"><AudioSetupEditor initial={user.audioSetup} /></div>
-              ) : (
-                <div className="ms-pad" style={{ paddingTop: 12 }}>
-                  {user.audioSetup?.turntable && <SetupItem icon="💿" label="TURNTABLE" value={user.audioSetup.turntable} />}
-                  {user.audioSetup?.preamp && <SetupItem icon="🎚️" label="PRE-AMP" value={user.audioSetup.preamp} />}
-                  {user.audioSetup?.speakers && <SetupItem icon="🔊" label="SPEAKERS" value={user.audioSetup.speakers} />}
-                  {!user.audioSetup?.turntable && !user.audioSetup?.preamp && !user.audioSetup?.speakers && (
-                    <p style={{ fontSize: 13, color: C.subtle, fontFamily: "var(--font-nd-mono)" }}>No setup listed yet.</p>
+        <div className="zp-cols">
+          {/* ── Left: who they are ─────────────────────── */}
+          <aside className="zp-side">
+            <section className="zp-box zp-id" aria-label={`${user.username}'s profile`}>
+              <h1 className="zp-tab zp-name">{user.username}</h1>
+              <div className="zp-pad">
+                <div className="zp-avatar">
+                  {user.avatarUrl ? (
+                    <Image src={user.avatarUrl} alt="" fill sizes="270px" className="object-cover" unoptimized />
+                  ) : (
+                    <span className="zp-disc" aria-hidden="true"><span>{user.username[0].toUpperCase()}</span></span>
                   )}
                 </div>
-              )}
-            </div>
-
-          </div>
-
-          {/* RIGHT COLUMN */}
-          <div className="ms-stack">
-
-            {/* Now Spinning + Log a Listen side by side */}
-            {(nowSpinningAlbum || isOwnProfile) && (
-              <div className={`ms-pair o-now${nowSpinningAlbum && isOwnProfile ? " two" : ""}`}>
-                {nowSpinningAlbum && (
-                  <div className="ms-box">
-                    <div className="ms-bar accent">
-                      Now Spinning{" "}
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                        <span className="ms-eq"><i /><i /><i /><i /></span>
-                      </span>
-                    </div>
-                    <div className="ms-pad ms-now">
-                      {nowSpinningAlbum.coverUrl && (
-                        <Link href={`/album/${encodeURIComponent(nowSpinningAlbum.discogsId ?? "")}`}>
-                          <Image src={nowSpinningAlbum.coverUrl} alt={nowSpinningAlbum.title}
-                            width={72} height={72} className="object-cover"
-                            style={{ width: 72, height: 72, borderRadius: 4, border: `2px solid var(--skin-border)`, flexShrink: 0 }}
-                            unoptimized />
-                        </Link>
-                      )}
-                      <div style={{ minWidth: 0 }}>
-                        <div className="t" style={{ fontSize: 14 }}>{nowSpinningAlbum.title}</div>
-                        <div style={{ color: C.muted, fontSize: 13, marginTop: 2 }}>{nowSpinningAlbum.artist}</div>
-                        <div className="nowmeta" style={{ marginTop: 8 }}>
-                          {nowSpinningIsActive
-                            ? <span className="ms-onair"><span className="d" /> ON AIR</span>
-                            : <span style={{ opacity: 0.55 }}>LAST PLAYED</span>
-                          }
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {isOwnProfile && (
-                  <div className="ms-box ms-quicklog">
-                    <div className="ms-bar accent">+ Log a listen</div>
-                    <div className="ms-pad"><QuickLogWidget /></div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Featured / Top shelf */}
-            <div className="ms-box o-top5">
-              <div className="ms-bar">{firstName}&apos;s Top {featured.length > 0 ? featured.length : ""} Records</div>
-              {featured.length > 0 ? (
-                <TopFiveGrid
-                  items={featured.map((c) => ({
-                    id: c.id,
-                    album: {
-                      discogsId: c.album.discogsId,
-                      title: c.album.title,
-                      artist: c.album.artist,
-                      coverUrl: c.album.coverUrl,
-                    },
-                  }))}
-                  isOwnProfile={isOwnProfile}
-                />
-              ) : (
-                <div className="ms-pad">
-                  <FeaturedGrid
-                    items={[]}
-                    isOwnProfile={isOwnProfile}
-                  />
+                {user.bio && <p className="zp-status"><b>Status:</b> {user.bio}</p>}
+                <ul className="zp-meta">
+                  <li><b>Fan since</b> {user.createdAt.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</li>
+                  <li><b>Listening to</b> <Link href={`/${username}/following`}>{user._count.following.toLocaleString()}</Link></li>
+                  <li><b>Fans</b> <Link href={`/${username}/followers`}>{user._count.followers.toLocaleString()}</Link></li>
+                </ul>
+                <ul className="zp-badges" aria-label="Badges">
+                  {badges.map((b) => <li key={b} className="zp-badge">{b}</li>)}
+                </ul>
+                <div className="zp-row">
+                  {isOwnProfile ? (
+                    <>
+                      <Link href="/settings" className="zp-btn">Edit profile</Link>
+                      <Link href={`/${username}/analytics`} className="zp-btn primary">Record Room</Link>
+                    </>
+                  ) : (
+                    <>
+                      <FollowButton targetUserId={user.id} initialIsFollowing={!!isFollowing} className="zp-btn" />
+                      <MessageButton username={user.username} className="zp-btn" />
+                    </>
+                  )}
                 </div>
-              )}
-            </div>
-
-            {/* Recent listens */}
-            <div className="ms-box o-recent">
-              <div className="ms-bar">Recent Listens <span className="cta"><Link href={`/${username}/logs`} style={{ color: "inherit" }}>see all →</Link></span></div>
-              <div style={{ padding: "4px 0" }}>
-                <RecentListens logs={logs} isOwnProfile={isOwnProfile} />
               </div>
-            </div>
+              <ProfileShareLink url={`${SITE_URL}/${user.username}`} label={`${SITE_HOST}/${user.username}`} username={user.username} />
+            </section>
 
-            {/* Latest added */}
-            {latestAdded.length > 0 && (
-              <div className="ms-box">
-                <div className="ms-bar">Latest Added to Collection</div>
-                <div className="ms-pad">
-                  <div className="ms-shelf">
-                    {latestAdded.map((c) => (
-                      <div className="c" key={c.id}>
-                        <Link href={`/album/${encodeURIComponent(c.album.discogsId)}`}>
-                          {c.album.coverUrl ? (
-                            <Image src={c.album.coverUrl} alt={c.album.title} width={130} height={130}
-                              className="object-cover aspect-square w-full"
-                              style={{ borderRadius: 4, border: `2px solid var(--skin-border)`, display: "block" }} unoptimized />
-                          ) : (
-                            <div style={{ aspectRatio: "1", background: C.surface, borderRadius: 4, border: `2px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                              <span style={{ fontSize: 11, color: C.subtle }}>No art</span>
-                            </div>
-                          )}
+            {(crateMates.length > 0 || isOwnProfile) && (
+              <section className="zp-box">
+                <h2 className="zp-tab">Top 8 crate mates {user._count.following > 8 && <Link href={`/${username}/following`} className="zp-more">view all</Link>}</h2>
+                {crateMates.length > 0 ? (
+                  <ul className="zp-pad zp-top8">
+                    {crateMates.map(({ following: f }) => (
+                      <li key={f.username}>
+                        <Link href={`/${f.username}`}>
+                          <span className="zp-av">
+                            {f.avatarUrl ? <Image src={f.avatarUrl} alt="" fill sizes="56px" className="object-cover" unoptimized /> : f.username[0].toUpperCase()}
+                          </span>
+                          <span className="zp-av-name">{f.username}</span>
                         </Link>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
+                ) : (
+                  <div className="zp-pad zp-empty"><p>Listen to a few fans from <Link href="/activity" className="zp-link">Social</Link> and your first eight show up here.</p></div>
+                )}
+              </section>
+            )}
+
+            {(hasSetup || isOwnProfile) && (
+              <section className="zp-box">
+                <h2 className="zp-tab">The setup</h2>
+                <div className="zp-pad">
+                  {isOwnProfile ? (
+                    <AudioSetupEditor initial={setup} />
+                  ) : (
+                    <ul className="zp-meta">
+                      {setup?.turntable && <li><b>Turntable</b> {setup.turntable}</li>}
+                      {setup?.preamp && <li><b>Amp</b> {setup.preamp}</li>}
+                      {setup?.speakers && <li><b>Speakers</b> {setup.speakers}</li>}
+                    </ul>
+                  )}
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* Mixes + Wantlist side by side */}
-            {(mixes.length > 0 || user.wantlist.length > 0) && (
-              <div className={`ms-pair${mixes.length > 0 && user.wantlist.length > 0 ? " two" : ""}`}>
-                {/* Mixes */}
-                {mixes.length > 0 && (
-                  <div className="ms-box">
-                    <div className="ms-bar">Mixes <span className="cta">{mixes.length} total</span></div>
-                    <div>
-                      {mixes.slice(0, 5).map((m) => (
-                        <Link key={m.id} href={`/${username}/mixes/${m.id}`} className="ms-mix" style={{ textDecoration: "none" }}>
-                          <div style={{ display: "flex", flexShrink: 0 }}>
-                            {m.items.slice(0, 3).map((item, i) => (
-                              item.album.coverUrl ? (
-                                <Image key={i} src={item.album.coverUrl} alt={item.album.title} width={44} height={44}
-                                  className="object-cover"
-                                  style={{ width: 44, height: 44, borderRadius: 4, border: `2px solid var(--skin-border)`, marginLeft: i > 0 ? -12 : 0, boxShadow: i > 0 ? "-2px 0 4px rgba(0,0,0,0.3)" : "none" }} unoptimized />
-                              ) : (
-                                <div key={i} style={{ width: 44, height: 44, borderRadius: 4, background: C.surface, border: `2px solid ${C.border}`, marginLeft: i > 0 ? -12 : 0 }} />
-                              )
-                            ))}
-                          </div>
-                          <div>
-                            <div className="ti">{m.title}</div>
-                            <div className="sub">{m._count.items} records</div>
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Wantlist */}
-                {user.wantlist.length > 0 && (
-                  <div className="ms-box">
-                    <div className="ms-bar">Wantlist <span className="cta"><Link href={`/${username}/wantlist`} style={{ color: "inherit" }}>{user.wantlist.length} records →</Link></span></div>
-                    <div className="ms-pad">
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(56px, 1fr))", gap: 6 }}>
-                        {user.wantlist.slice(0, 12).map((w) => (
-                          <Link key={w.id} href={`/album/${encodeURIComponent(w.album.discogsId)}`} title={`${w.album.title} — ${w.album.artist}`}>
-                            {w.album.coverUrl ? (
-                              <Image src={w.album.coverUrl} alt={w.album.title} width={56} height={56}
-                                className="object-cover aspect-square w-full"
-                                style={{ borderRadius: 4, border: `2px solid var(--skin-border)`, display: "block" }} unoptimized />
-                            ) : (
-                              <div style={{ aspectRatio: "1", background: C.surface, borderRadius: 4, border: `2px solid ${C.border}` }} />
-                            )}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Full collection — own profile */}
-            {isOwnProfile && (
-              <MyRecordsSection
-                totalCount={user.collection.length}
-                items={user.collection.map((c) => ({
-                  id: c.id,
-                  isFeatured: c.isFeatured,
-                  album: {
-                    discogsId: c.album.discogsId,
-                    title: c.album.title,
-                    artist: c.album.artist,
-                    artistMbid: c.album.artistMbid,
-                    releaseYear: c.album.releaseYear,
-                    coverUrl: c.album.coverUrl,
-                    label: c.album.label,
-                    genre: c.album.genre,
-                  },
+            {guestbook && (
+              <Guestbook
+                username={user.username}
+                total={guestbook[1]}
+                serverNow={requestTime()}
+                mode={isOwnProfile ? "owner" : currentUser ? "signer" : "visitor"}
+                notes={guestbook[0].map((g) => ({
+                  id: g.id,
+                  body: g.body,
+                  createdAt: g.createdAt.toISOString(),
+                  author: g.author.username,
+                  canDelete: isOwnProfile || g.authorId === currentUser?.id,
                 }))}
               />
             )}
+          </aside>
+
+          {/* ── Right: the music ───────────────────────── */}
+          <div className="zp-main">
+            <dl className="zp-stats">
+              <div><dd>{recordsOwned.toLocaleString()}</dd><dt>Records</dt></div>
+              <div><dd>{listensLogged.toLocaleString()}</dd><dt><Link href={`/${username}/logs`}>Spins</Link></dt></div>
+              <div><dd>{hoursListened.toLocaleString()}</dd><dt>Hours</dt></div>
+              <div><dd>{user._count.followers.toLocaleString()}</dd><dt><Link href={`/${username}/followers`}>Fans</Link></dt></div>
+            </dl>
+
+            <NowSpinningBox
+              album={nsAlbum}
+              startedAt={nsStartedAt?.toISOString() ?? null}
+              lengthMs={nsLengthMs}
+              serverNow={requestTime()}
+              last5={last5}
+              allSpinsHref={`/${username}/logs`}
+              totalSpins={listensLogged}
+              emptyText={isOwnProfile ? "Nothing on the platter yet. Drop the needle and it shows up here." : `${user.username} hasn't spun anything yet.`}
+              emptySlot={isOwnProfile ? <QuickLogWidget /> : undefined}
+            />
+
+            <div className="zp-pair">
+              <section className="zp-box">
+                <h2 className="zp-tab">Top 5 of all time</h2>
+                <div className="zp-pad">
+                  {featured.length > 0 ? (
+                    <TopFiveList
+                      items={featured.map((c) => ({ id: c.id, album: { discogsId: c.album.discogsId, title: c.album.title, artist: c.album.artist, coverUrl: c.album.coverUrl } }))}
+                      isOwnProfile={isOwnProfile}
+                    />
+                  ) : (
+                    <FeaturedGrid items={[]} isOwnProfile={isOwnProfile} />
+                  )}
+                </div>
+              </section>
+
+              {(latestEntry || isOwnProfile) && (
+                <section className="zp-box">
+                  <h2 className="zp-tab">Liner notes</h2>
+                  {latestEntry ? (
+                    <div className="zp-pad zp-entry">
+                      <h3><Link href={albumHref(latestEntry.album.discogsId)}>{latestEntry.album.title}</Link> <span>{latestEntry.album.artist}</span></h3>
+                      <p>{latestEntry.review!.length > 320 ? `${latestEntry.review!.slice(0, 320).trimEnd()}…` : latestEntry.review}</p>
+                      <Link href={`/${username}/logs`} className="zp-link">Read the whole entry</Link>
+                    </div>
+                  ) : (
+                    <div className="zp-pad zp-empty"><p>Write a few lines next time you log a spin. Your latest entry shows up here, liner-notes style.</p></div>
+                  )}
+                </section>
+              )}
+            </div>
+
+            <div className="zp-pair">
+              <section className="zp-box">
+                <h2 className="zp-tab">Mixes {mixes.length > 0 && <Link href={`/${username}/mixes`} className="zp-more">all {mixes.length}</Link>}</h2>
+                <div className="zp-pad">
+                  {mixes.length > 0 ? (
+                    <ul className="zp-list">
+                      {mixes.slice(0, 3).map((m) => (
+                        <li key={m.id}>
+                          <Link href={`/${username}/mixes/${m.id}`}>{m.title}</Link>
+                          <span className="zp-sub">{m._count.items} {m._count.items === 1 ? "record" : "records"}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="zp-empty"><p>{isOwnProfile ? "Pull five or more records off your shelves and give them a running order." : "No mixes yet."}</p></div>
+                  )}
+                  {isOwnProfile && <div className="zp-foot"><NewMixButton username={user.username} /></div>}
+                </div>
+              </section>
+
+              <section className="zp-box">
+                <h2 className="zp-tab">Wantlist <span className="zp-count">({user.wantlist.length})</span> {user.wantlist.length > 3 && <Link href={`/${username}/wantlist`} className="zp-more">see all</Link>}</h2>
+                <div className="zp-pad">
+                  {wants.length > 0 ? (
+                    <ul className="zp-list">
+                      {wants.map((w) => {
+                        const owners = ownersByAlbum.get(w.albumId) ?? 0;
+                        return (
+                          <li key={w.id}>
+                            <span className="zp-list-main">
+                              <Link href={albumHref(w.album.discogsId)}>{w.album.title}</Link>
+                              <span className="zp-sub">{w.album.artist}</span>
+                            </span>
+                            {owners > 0 && <Link href={albumHref(w.album.discogsId)} className="zp-sticker-sm">{owners} here own it</Link>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <div className="zp-empty"><p>{isOwnProfile ? "Hunting for something? Add it and fans who own it can find you." : "Nothing on the wantlist yet."}</p></div>
+                  )}
+                  {isOwnProfile && <div className="zp-foot"><Link href="/search" className="zp-btn zp-wide">+ Add to wantlist</Link></div>}
+                </div>
+              </section>
+            </div>
           </div>
         </div>
+
+        {/* ── The whole collection ───────────────────────── */}
+        <ProfileCollection items={shelf} isOwnProfile={isOwnProfile} username={user.username} />
       </div>
-    </div>
-  );
-}
-
-// Static odometer cell (server-rendered, no animation)
-function OdometerCell({ value }: { value: number }) {
-  const str = value.toLocaleString();
-  return (
-    <span className="ms-odo">
-      {str.split("").map((c, i) => (
-        <span key={i} className={c === "," ? "sep" : "d"}>{c}</span>
-      ))}
-    </span>
-  );
-}
-
-function SetupItem({ icon, label, value }: { icon: string; label: string; value: string }) {
-  return (
-    <div style={{ marginBottom: 12 }}>
-      <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--skin-subtle)", marginBottom: 2 }}>{icon} {label}</div>
-      <div style={{ color: "var(--skin-text)", fontSize: 13 }}>{value}</div>
     </div>
   );
 }

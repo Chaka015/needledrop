@@ -9,8 +9,11 @@ const C = {
   text:          "var(--skin-text)",
 };
 
-export default function MessageButton({ username }: { username: string }) {
+export default function MessageButton({ username, className }: { username: string; className?: string }) {
   const router = useRouter();
+  if (className) {
+    return <button type="button" className={className} onClick={() => router.push(`/messages/${username}`)}>Send a note</button>;
+  }
   return (
     <button
       onClick={() => router.push(`/messages/${username}`)}
