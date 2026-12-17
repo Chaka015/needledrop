@@ -22,7 +22,7 @@ export interface SkinTokens {
 
 // ── MS Modern accent definitions ─────────────────────────────────
 export const MS_ACCENTS = [
-  { id: "remix",  name: "Record shop",   color: "#E6007E", hot: "#E6007E", hover: "#C2006A" },
+  { id: "remix",  name: "Record shop",   color: "#111111", hot: "#FFE14D", hover: "#333333" },
   { id: "blue",   name: "Electric Blue", color: "#2540e6", hot: "#ff5a1f", hover: "#1d35c4" },
   { id: "orange", name: "Tangerine",     color: "#ff5a1f", hot: "#2540e6", hover: "#e04d18" },
   { id: "pink",   name: "Hot Pink",      color: "#ec2d7b", hot: "#08b5cf", hover: "#d0246a" },
@@ -96,7 +96,8 @@ function msDark(accent: string, accentHover: string, hot: string): SkinTokens {
 
 export const SKINS: Record<string, SkinTokens> = {
   // ── Light themes ──────────────────────────────────────────────
-  "ms-remix-light":  msLight("#E6007E", "#C2006A", "#E6007E"),
+  // Record shop: ink buttons with sticker-yellow text, yellow highlights
+  "ms-remix-light":  { ...msLight("#111111", "#333333", "#FFE14D"), accentInk: "#FFE14D", hotInk: "#111111" },
   "ms-blue-light":   msLight("#2540e6", "#1d35c4", "#ff5a1f"),
   "ms-orange-light": msLight("#ff5a1f", "#e04d18", "#2540e6"),
   "ms-pink-light":   msLight("#ec2d7b", "#d0246a", "#08b5cf"),
@@ -105,8 +106,7 @@ export const SKINS: Record<string, SkinTokens> = {
   "ms-cyan-light":   msLight("#08a5c4", "#0790aa", "#ff4d8d"),
 
   // ── Dark themes ───────────────────────────────────────────────
-  // Light pink needs ink text, not white, to stay readable
-  "ms-remix-dark":   { ...msDark("#FF3DA5", "#FF6DBB", "#FF3DA5"), accentInk: "#111111", hotInk: "#111111" },
+  "ms-remix-dark":   { ...msDark("#FFE14D", "#FFEA80", "#FFE14D"), accentInk: "#111111", hotInk: "#111111" },
   "ms-blue-dark":    msDark("#2540e6", "#1d35c4", "#ff5a1f"),
   "ms-orange-dark":  msDark("#ff5a1f", "#e04d18", "#2540e6"),
   "ms-pink-dark":    msDark("#ec2d7b", "#d0246a", "#08b5cf"),

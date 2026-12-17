@@ -18,10 +18,10 @@ const C = {
   accent:        "var(--skin-accent)",
 };
 
-// Record-shop palette: hot pink, sticker yellow, blue, green, ink, then tints
+// Record-shop palette: ink, sticker yellow, blue, green, red, then tints
 const GENRE_COLORS = [
-  "#E6007E","#FFE14D","#2F6BFF","#22C55E","#111111",
-  "#FF8FC8","#FFB020","#8FB3FF","#9BE7B4","#5D6370",
+  "#111111","#FFE14D","#2F6BFF","#22C55E","#E63312",
+  "#5D6370","#FFB020","#8FB3FF","#9BE7B4","#C9CDD3",
 ];
 
 // ── Sub-components ──────────────────────────────────────────────────────────

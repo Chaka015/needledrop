@@ -105,7 +105,7 @@ export default async function MarketPage() {
                   <span className="ms-press catno" style={{ fontSize: 10 }}>Sleeve: <b style={{ color: "var(--skin-text)" }}>{l.sleeve}</b></span>
                 </div>
                 <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10, marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--skin-line)" }}>
-                  <div style={{ fontFamily: "var(--font-nd-serif)", fontSize: 24, fontWeight: 600, color: "var(--skin-hot)", lineHeight: 1 }}>
+                  <div style={{ fontFamily: "var(--font-nd-serif)", fontSize: 24, fontWeight: 600, color: "var(--skin-text)", lineHeight: 1 }}>
                     <span style={{ fontSize: 15, verticalAlign: 4 }}>$</span>{l.price}
                   </div>
                   <div style={{ fontSize: 11.5, color: "var(--skin-muted)", textAlign: "right" }}>
