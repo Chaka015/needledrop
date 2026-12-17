@@ -29,7 +29,7 @@ export default function NewMixButton({ username }: { username: string }) {
 
   if (!open) {
     return (
-      <button type="button" className="ms-btn zp-wide" onClick={() => setOpen(true)}>+ Start a new mix</button>
+      <button type="button" className="zp-btn zp-wide" onClick={() => setOpen(true)}>+ Start a new mix</button>
     );
   }
 
@@ -39,7 +39,7 @@ export default function NewMixButton({ username }: { username: string }) {
       <div>
         <input id="zp-mix-title" className="zp-input" value={title} maxLength={100} autoFocus
           onChange={(e) => setTitle(e.target.value)} placeholder="Sunday morning records" />
-        <button type="submit" className="ms-btn fill" disabled={busy || !title.trim()}>{busy ? "Saving" : "Start it"}</button>
+        <button type="submit" className="zp-btn primary" disabled={busy || !title.trim()}>{busy ? "Saving" : "Start it"}</button>
       </div>
       {error && <p className="zp-msg" role="alert">{error}</p>}
     </form>

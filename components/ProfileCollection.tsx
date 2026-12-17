@@ -123,24 +123,21 @@ export default function ProfileCollection({
   }
 
   return (
-    <section className="ms-box zp-coll" aria-label="Collection">
-      <div className="ms-bar">
-        <span>The collection · {items.length.toLocaleString()} {items.length === 1 ? "record" : "records"}</span>
-        {isOwnProfile ? (
-          <span className="zp-bar-actions">
-            <button type="button" onClick={() => setPanel(panel === "add" ? null : "add")} aria-expanded={panel === "add"}>+ Add a record</button>
-            <button type="button" onClick={() => setPanel(panel === "import" ? null : "import")} aria-expanded={panel === "import"}>↓ Discogs</button>
-          </span>
-        ) : (
-          <span className="cta">Dig through the crates</span>
-        )}
-      </div>
+    <section className="zp-box zp-coll" aria-label="Collection">
+      <h2 className="zp-tab">The collection <span className="zp-count">({items.length.toLocaleString()} {items.length === 1 ? "record" : "records"})</span></h2>
 
-      {panel === "add" && <div className="ms-pad zp-panel"><AddToCollection /></div>}
-      {panel === "import" && <div className="ms-pad zp-panel"><ImportDiscogs /></div>}
+      {isOwnProfile && (
+        <div className="zp-coll-owner">
+          <button type="button" className="zp-btn primary" onClick={() => setPanel(panel === "add" ? null : "add")} aria-expanded={panel === "add"}>+ Add a record</button>
+          <button type="button" className="zp-btn" onClick={() => setPanel(panel === "import" ? null : "import")} aria-expanded={panel === "import"}>Import from Discogs</button>
+        </div>
+      )}
+
+      {panel === "add" && <div className="zp-pad zp-panel"><AddToCollection /></div>}
+      {panel === "import" && <div className="zp-pad zp-panel"><ImportDiscogs /></div>}
 
       {items.length === 0 ? (
-        <div className="ms-pad zp-empty">
+        <div className="zp-pad zp-empty">
           <p>{isOwnProfile
             ? "Your shelves are empty. Add a record, scan a barcode or bring your Discogs collection over."
             : `${username} hasn't put any records on the shelves yet.`}</p>
@@ -178,7 +175,7 @@ export default function ProfileCollection({
           {featureMsg && <p className="zp-msg" role="status">{featureMsg}</p>}
 
           {visible.length === 0 ? (
-            <div className="ms-pad zp-empty"><p>{sort === "never" && !query ? "Every record here has been spun at least once. Nice." : "Nothing on these shelves matches."}</p></div>
+            <div className="zp-pad zp-empty"><p>{sort === "never" && !query ? "Every record here has been spun at least once. Nice." : "Nothing on these shelves matches."}</p></div>
           ) : (
             <div className="zp-shelf">
               {visible.map((c) => {
@@ -191,10 +188,11 @@ export default function ProfileCollection({
                       ) : (
                         <span className="zp-noart" aria-hidden="true" />
                       )}
+                      <i className="zp-obi" aria-hidden="true" />
                       {c.format && <span className="zp-fmt-tag">{FORMAT_TAG[c.format]}</span>}
                     </Link>
-                    <Link href={`/album/${encodeURIComponent(c.album.discogsId)}`} className="zp-tile-title">{c.album.title}</Link>
-                    <span className="zp-tile-sub">{c.album.artist}</span>
+                    <Link href={`/album/${encodeURIComponent(c.album.discogsId)}`} className="zp-rt">{c.album.title}</Link>
+                    <span className="zp-sub">{c.album.artist}</span>
                     {isOwnProfile && (
                       <span className="zp-tile-acts">
                         <button type="button" onClick={() => setLogTarget(c.album)} aria-label={`Log a spin of ${c.album.title}`}>Log</button>
@@ -211,8 +209,8 @@ export default function ProfileCollection({
           )}
 
           {more > 0 && (
-            <div className="zp-more">
-              <button type="button" className="ms-btn" onClick={() => setShown((n) => n + PAGE)}>
+            <div className="zp-more-row">
+              <button type="button" className="zp-btn" onClick={() => setShown((n) => n + PAGE)}>
                 Show {Math.min(more, PAGE)} more{more > PAGE ? ` of ${more}` : ""}
               </button>
             </div>

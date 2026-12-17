@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Newsreader, Hanken_Grotesk, Space_Mono } from "next/font/google";
+import { Newsreader, Hanken_Grotesk, Space_Mono, Anton, Archivo, Archivo_Black } from "next/font/google";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
@@ -35,6 +35,12 @@ const spaceMono = Space_Mono({
   weight: ["400", "700"],
   display: "swap",
 });
+
+// Profile skin (record-shop remix): Anton for big type, Archivo Black for
+// tabs and buttons, Archivo for body. Not preloaded: only the profile uses them.
+const anton = Anton({ variable: "--font-nd-display", subsets: ["latin"], weight: "400", display: "swap", preload: false });
+const archivoBlack = Archivo_Black({ variable: "--font-nd-heavy", subsets: ["latin"], weight: "400", display: "swap", preload: false });
+const archivo = Archivo({ variable: "--font-nd-body", subsets: ["latin"], weight: ["400", "500", "700"], display: "swap", preload: false });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -117,7 +123,7 @@ export default async function RootLayout({
     <ClerkProvider>
       <html
         lang="en"
-        className={`${newsreader.variable} ${hankenGrotesk.variable} ${spaceMono.variable} h-full`}
+        className={`${newsreader.variable} ${hankenGrotesk.variable} ${spaceMono.variable} ${anton.variable} ${archivoBlack.variable} ${archivo.variable} h-full`}
         style={globalSkinVars}
       >
         <body className="min-h-full flex flex-col">

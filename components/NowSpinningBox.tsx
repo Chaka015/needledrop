@@ -62,6 +62,8 @@ export default function NowSpinningBox({
   last5,
   emptyText,
   emptySlot,
+  allSpinsHref,
+  totalSpins = 0,
 }: {
   album: SpinAlbum | null;
   startedAt: string | null; // ISO
@@ -70,6 +72,8 @@ export default function NowSpinningBox({
   last5: LastSpin[];
   emptyText: string;
   emptySlot?: React.ReactNode;
+  allSpinsHref?: string;
+  totalSpins?: number;
 }) {
   // Start from the server's clock so the first render matches, then tick.
   const [now, setNow] = useState(serverNow);
@@ -101,63 +105,65 @@ export default function NowSpinningBox({
     }
   }
 
-  return (
-    <section className="ms-box zp-np" aria-live="polite">
-      <div className="ms-bar">
-        <span>{album ? head : "Now spinning"}</span>
-        {album && (
-          <span className="zp-np-when">
-            {onAir && <span className="ms-onair"><span className="d" /></span>}
-            {when}
-          </span>
-        )}
-      </div>
+  const href = album ? `/album/${encodeURIComponent(album.discogsId)}` : "#";
 
-      {album ? (
-        <div className="zp-np-body">
-          <Link href={`/album/${encodeURIComponent(album.discogsId)}`} className="zp-np-cover" aria-label={`${album.title} by ${album.artist}`}>
-            {album.coverUrl ? (
-              <Image src={album.coverUrl} alt="" fill sizes="170px" className="object-cover" unoptimized />
-            ) : (
-              <span className="zp-noart" aria-hidden="true" />
-            )}
-          </Link>
-          <div className="zp-np-text">
-            <Link href={`/album/${encodeURIComponent(album.discogsId)}`} className="zp-np-title">{album.title}</Link>
-            <div className="zp-np-artist">{album.artist}</div>
-            <div className="zp-np-track" role="progressbar" aria-label={onAir ? "How far through the album" : "Played through"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-              <div className={onAir ? "on" : ""} style={{ width: `${pct}%` }} />
+  return (
+    <>
+      <section className="zp-box zp-np" aria-live="polite">
+        <h2 className="zp-tab">
+          {album ? head : "Now spinning"}
+          {album && <span className={`zp-onair${onAir ? "" : " past"}`}>{when}</span>}
+        </h2>
+        {album ? (
+          <div className="zp-pad zp-np-body">
+            <Link href={href} className="zp-np-art" aria-label={`${album.title} by ${album.artist}`}>
+              <span className="zp-vinyl" aria-hidden="true"><span /></span>
+              <span className="zp-sleeve">
+                {album.coverUrl ? (
+                  <Image src={album.coverUrl} alt="" fill sizes="200px" className="object-cover" unoptimized />
+                ) : (
+                  <span className="zp-noart" aria-hidden="true" />
+                )}
+              </span>
+            </Link>
+            <div className="zp-np-text">
+              <Link href={href} className="zp-np-title">{album.title}</Link>
+              <div className="zp-np-artist">{album.artist}</div>
+              <div className="zp-np-track" role="progressbar" aria-label={onAir ? "How far through the album" : "Played through"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+                <div style={{ width: `${pct}%` }} />
+              </div>
+              <div className="zp-np-note">{note}</div>
             </div>
-            <div className="zp-np-note">{note}</div>
           </div>
-        </div>
-      ) : (
-        <div className="ms-pad zp-empty">
-          <p>{emptyText}</p>
-          {emptySlot}
-        </div>
-      )}
+        ) : (
+          <div className="zp-pad zp-empty">
+            <p>{emptyText}</p>
+            {emptySlot}
+          </div>
+        )}
+      </section>
 
       {last5.length > 0 && (
-        <div className="zp-last5">
-          <div className="zp-label">Last {last5.length} spun</div>
-          <div className="zp-last5-grid">
+        <section className="zp-box">
+          <h2 className="zp-tab">Last {last5.length} spun {allSpinsHref && <Link href={allSpinsHref} className="zp-more">all {totalSpins.toLocaleString()} spins</Link>}</h2>
+          <div className="zp-pad zp-last5">
             {last5.map((s) => (
               <Link key={s.id} href={`/album/${encodeURIComponent(s.album.discogsId)}`} className="zp-tile">
                 <span className="zp-tile-art">
                   {s.album.coverUrl ? (
-                    <Image src={s.album.coverUrl} alt="" fill sizes="120px" className="object-cover" unoptimized />
+                    <Image src={s.album.coverUrl} alt="" fill sizes="140px" className="object-cover" unoptimized />
                   ) : (
                     <span className="zp-noart" aria-hidden="true" />
                   )}
+                  <i className="zp-obi" aria-hidden="true" />
                 </span>
-                <b>{s.album.title}</b>
-                <span className="zp-tile-sub">{agoLabel(now - new Date(s.playedAt).getTime())}</span>
+                <b className="zp-rt">{s.album.title}</b>
+                <span className="zp-sub">{agoLabel(now - new Date(s.playedAt).getTime())}</span>
               </Link>
             ))}
           </div>
-        </div>
+        </section>
       )}
-    </section>
+    </>
   );
 }

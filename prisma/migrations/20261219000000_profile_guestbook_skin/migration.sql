@@ -21,3 +21,6 @@ ALTER TABLE "GuestbookEntry" ADD CONSTRAINT "GuestbookEntry_profileId_fkey" FORE
 -- AddForeignKey
 ALTER TABLE "GuestbookEntry" ADD CONSTRAINT "GuestbookEntry_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+
+-- AlterTable: the profile's look (shop | night | sale)
+ALTER TABLE "User" ADD COLUMN "profileSkin" TEXT;

@@ -78,10 +78,10 @@ export default function Guestbook({
   }
 
   return (
-    <section className="ms-box" id="guestbook">
-      <div className="ms-bar"><span>Guestbook · {total}</span></div>
+    <section className="zp-box" id="guestbook">
+      <h2 className="zp-tab">Guestbook <span className="zp-count">({total})</span></h2>
       {notes.length === 0 ? (
-        <div className="ms-pad zp-empty">
+        <div className="zp-pad zp-empty">
           <p>{mode === "owner" ? "No notes yet. Fans who drop by can leave one here." : "No notes yet. Be the first."}</p>
         </div>
       ) : (
@@ -108,7 +108,7 @@ export default function Guestbook({
             onChange={(e) => setBody(e.target.value)} placeholder="Say something nice about the shelves" />
           <div className="zp-gb-row">
             <span className="zp-gb-count">{body.length}/{GUESTBOOK_MAX_CHARS}</span>
-            <button type="submit" className="ms-btn sm fill" disabled={busy || !body.trim()}>{busy ? "Signing" : "Sign it"}</button>
+            <button type="submit" className="zp-btn primary" disabled={busy || !body.trim()}>{busy ? "Signing" : "Sign it"}</button>
           </div>
           {error && <p className="zp-msg" role="alert">{error}</p>}
         </form>

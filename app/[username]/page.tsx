@@ -7,7 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import AudioSetupEditor from "@/components/AudioSetupEditor";
 import FeaturedGrid from "@/components/FeaturedGrid";
-import TopFiveGrid from "@/components/TopFiveGrid";
+import TopFiveList from "@/components/TopFiveList";
+import ProfileSkinSwitch from "@/components/ProfileSkinSwitch";
 import FollowButton from "@/components/FollowButton";
 import MessageButton from "@/components/MessageButton";
 import QuickLogWidget from "@/components/QuickLogWidget";
@@ -18,7 +19,7 @@ import NewMixButton from "@/components/NewMixButton";
 import Guestbook from "@/components/Guestbook";
 import { GUESTBOOK_SHOWN } from "@/lib/guestbook";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
-import { getSkin, skinToVars } from "@/lib/skins";
+import { profileSkin } from "@/lib/profileSkins";
 import { refreshNowPlaying, type NowPlayingInfo } from "@/lib/spotify-server";
 import { SPOTIFY_ENABLED } from "@/lib/features";
 import { isOnAir, spinLengthMs } from "@/lib/nowSpinning";
@@ -39,7 +40,7 @@ const getProfileUser = cache((username: string) =>
       bio: true,
       avatarUrl: true,
       createdAt: true,
-      skin: true,
+      profileSkin: true,
       nowSpinning: true,
       nowSpinningAt: true,
       spotifyConnected: true,
@@ -152,7 +153,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const isOwnProfile = currentUser?.id === user.id;
 
   const pressingIds = user.collection.map((c) => c.pressingId).filter((id): id is string => !!id);
-  const wanted = user.wantlist[0] ?? null;
+  const wants = user.wantlist.slice(0, 3);
 
   const [
     totalMsResult, listensLogged, spinCounts, pressings, logFormats, crateMates, latestEntry, isFollowing, wantedOwners, guestbook,
@@ -185,9 +186,10 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
     currentUser && !isOwnProfile
       ? prisma.follow.findUnique({ where: { followerId_followingId: { followerId: currentUser.id, followingId: user.id } }, select: { id: true } })
       : Promise.resolve(null),
-    wanted
-      ? prisma.collection.count({ where: { albumId: wanted.albumId, userId: { not: user.id } } })
-      : Promise.resolve(0),
+    // How many other fans own each of the first few wants
+    wants.length
+      ? prisma.collection.groupBy({ by: ["albumId"], where: { albumId: { in: wants.map((w) => w.albumId) }, userId: { not: user.id } }, _count: { albumId: true } })
+      : Promise.resolve([]),
     // Null hides the box, e.g. in the minutes between deploy and the guestbook migration
     Promise.all([
       prisma.guestbookEntry.findMany({
@@ -263,169 +265,76 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
 
   // Private mixes show only on their owner's own profile.
   const mixes = isOwnProfile ? user.mixes : user.mixes.filter((m) => m.isPublic);
-  const latestMix = mixes[0] ?? null;
+  const ownersByAlbum = new Map(wantedOwners.map((w) => [w.albumId, w._count.albumId]));
 
   // Badges are earned from real numbers, never handed out.
   const cassettes = shelf.filter((s) => s.format === "Cassette").length;
   const spinMilestone = [1000, 500, 250, 100].find((n) => listensLogged >= n);
-  const badges: { t: string; tone: "accent" | "hot" | "note" | "ink" }[] = [];
-  if (spinMilestone) badges.push({ t: `${spinMilestone} spins`, tone: "accent" });
-  if (recordsOwned >= 100) badges.push({ t: "Crate digger", tone: "hot" });
-  if (cassettes >= 3) badges.push({ t: "Tape head", tone: "note" });
-  if (mixes.length >= 1) badges.push({ t: "Mix maker", tone: "note" });
-  badges.push({ t: `Est. ${user.createdAt.getFullYear()}`, tone: "ink" });
+  const badges: string[] = [];
+  if (spinMilestone) badges.push(`${spinMilestone} spins`);
+  if (recordsOwned >= 100) badges.push("Crate digger");
+  if (cassettes >= 3) badges.push("Tape head");
+  if (mixes.length >= 1) badges.push("Mix maker");
+  badges.push(`Est. ${user.createdAt.getFullYear()}`);
 
-  const skinVars = skinToVars(getSkin(user.skin)) as React.CSSProperties;
+  const skin = profileSkin(user.profileSkin);
   const setup = user.audioSetup;
   const hasSetup = !!(setup?.turntable || setup?.preamp || setup?.speakers);
 
+  const albumHref = (id: string) => `/album/${encodeURIComponent(id)}`;
+
   return (
-    // The owner's skin dresses the profile body only; the nav keeps the viewer's own skin (decision D7).
-    <div className="zp-root" style={skinVars}>
+    // The owner's profile skin dresses the profile body only; the nav keeps the viewer's own look (decision D7).
+    <div className="zp-root" data-skin={skin}>
       <div className="zp-page">
-
-        {/* ── Identity + Now spinning ───────────────────── */}
-        <div className="zp-top">
-          <section className="ms-box zp-id" aria-label={`${user.username}'s profile`}>
-            <div className="zp-id-art">
-              {user.avatarUrl ? (
-                <Image src={user.avatarUrl} alt="" fill sizes="320px" className="object-cover" unoptimized />
-              ) : (
-                <span className="zp-disc" aria-hidden="true"><span>{user.username[0].toUpperCase()}</span></span>
-              )}
-            </div>
-            <div className="zp-id-body">
-              <h1 className="zp-name">{user.username}</h1>
-              {user.bio && <p className="zp-status"><b>status:</b> {user.bio}</p>}
-              <ul className="zp-badges" aria-label="Badges">
-                {badges.map((b) => <li key={b.t} className={`zp-badge ${b.tone}`}>{b.t}</li>)}
-              </ul>
-              <div className="ms-contact zp-contact">
-                {isOwnProfile ? (
-                  <>
-                    <Link href="/settings" className="ms-cbtn">Edit</Link>
-                    <Link href={`/${username}/analytics`} className="ms-cbtn fill">Record Room</Link>
-                  </>
-                ) : (
-                  <>
-                    <FollowButton targetUserId={user.id} initialIsFollowing={!!isFollowing} />
-                    <MessageButton username={user.username} />
-                  </>
-                )}
-              </div>
-            </div>
-            <ProfileShareLink url={`${SITE_URL}/${user.username}`} label={`${SITE_HOST}/${user.username}`} username={user.username} />
-          </section>
-
-          <div className="zp-top-right">
-            <dl className="ms-box zp-stats">
-              <div><dt>Records</dt><dd>{recordsOwned.toLocaleString()}</dd></div>
-              <div><dt><Link href={`/${username}/logs`}>Spins</Link></dt><dd>{listensLogged.toLocaleString()}</dd></div>
-              <div><dt>Hours</dt><dd>{hoursListened.toLocaleString()}</dd></div>
-              <div><dt><Link href={`/${username}/followers`}>Fans</Link></dt><dd>{user._count.followers.toLocaleString()}</dd></div>
-            </dl>
-
-            <NowSpinningBox
-              album={nsAlbum}
-              startedAt={nsStartedAt?.toISOString() ?? null}
-              lengthMs={nsLengthMs}
-              serverNow={requestTime()}
-              last5={last5}
-              emptyText={isOwnProfile ? "Nothing on the platter yet. Drop the needle and it shows up here." : `${user.username} hasn't spun anything yet.`}
-              emptySlot={isOwnProfile ? <QuickLogWidget /> : undefined}
-            />
-          </div>
+        <div className="zp-bar">
+          <ProfileSkinSwitch initial={skin} isOwner={isOwnProfile} />
         </div>
 
-        {/* ── Top 5, liner notes, mixes + wantlist | sidebar ── */}
-        <div className="zp-mid">
-          <div className="zp-stack">
-            <section className="ms-box">
-              <div className="ms-bar"><span>Top {featured.length > 0 ? featured.length : 5} records</span></div>
-              {featured.length > 0 ? (
-                <TopFiveGrid
-                  items={featured.map((c) => ({
-                    id: c.id,
-                    album: { discogsId: c.album.discogsId, title: c.album.title, artist: c.album.artist, coverUrl: c.album.coverUrl },
-                  }))}
-                  isOwnProfile={isOwnProfile}
-                />
-              ) : (
-                <div className="ms-pad"><FeaturedGrid items={[]} isOwnProfile={isOwnProfile} /></div>
-              )}
+        <div className="zp-cols">
+          {/* ── Left: who they are ─────────────────────── */}
+          <aside className="zp-side">
+            <section className="zp-box zp-id" aria-label={`${user.username}'s profile`}>
+              <h1 className="zp-tab zp-name">{user.username}</h1>
+              <div className="zp-pad">
+                <div className="zp-avatar">
+                  {user.avatarUrl ? (
+                    <Image src={user.avatarUrl} alt="" fill sizes="270px" className="object-cover" unoptimized />
+                  ) : (
+                    <span className="zp-disc" aria-hidden="true"><span>{user.username[0].toUpperCase()}</span></span>
+                  )}
+                </div>
+                {user.bio && <p className="zp-status"><b>Status:</b> {user.bio}</p>}
+                <ul className="zp-meta">
+                  <li><b>Fan since</b> {user.createdAt.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</li>
+                  <li><b>Listening to</b> <Link href={`/${username}/following`}>{user._count.following.toLocaleString()}</Link></li>
+                  <li><b>Fans</b> <Link href={`/${username}/followers`}>{user._count.followers.toLocaleString()}</Link></li>
+                </ul>
+                <ul className="zp-badges" aria-label="Badges">
+                  {badges.map((b) => <li key={b} className="zp-badge">{b}</li>)}
+                </ul>
+                <div className="zp-row">
+                  {isOwnProfile ? (
+                    <>
+                      <Link href="/settings" className="zp-btn">Edit profile</Link>
+                      <Link href={`/${username}/analytics`} className="zp-btn primary">Record Room</Link>
+                    </>
+                  ) : (
+                    <>
+                      <FollowButton targetUserId={user.id} initialIsFollowing={!!isFollowing} className="zp-btn" />
+                      <MessageButton username={user.username} className="zp-btn" />
+                    </>
+                  )}
+                </div>
+              </div>
+              <ProfileShareLink url={`${SITE_URL}/${user.username}`} label={`${SITE_HOST}/${user.username}`} username={user.username} />
             </section>
 
-            {(latestEntry || isOwnProfile) && (
-              <section className="ms-box">
-                <div className="ms-bar"><span>Liner notes · latest entry</span></div>
-                {latestEntry ? (
-                  <div className="ms-pad zp-entry">
-                    <h2><Link href={`/album/${encodeURIComponent(latestEntry.album.discogsId)}`}>{latestEntry.album.title}</Link> <span>· {latestEntry.album.artist}</span></h2>
-                    <p>{latestEntry.review!.length > 320 ? `${latestEntry.review!.slice(0, 320).trimEnd()}…` : latestEntry.review}</p>
-                    <Link href={`/${username}/logs`} className="zp-link">Read the whole entry</Link>
-                  </div>
-                ) : (
-                  <div className="ms-pad zp-empty"><p>Write a few lines next time you log a spin. Your latest entry shows up here, liner-notes style.</p></div>
-                )}
-              </section>
-            )}
-
-            <div className="zp-pair">
-              <section className="ms-box zp-card">
-                <div className="ms-bar"><span>Mixes · {mixes.length}</span>{mixes.length > 0 && <Link href={`/${username}/mixes`} className="cta">All mixes</Link>}</div>
-                {latestMix ? (
-                  <Link href={`/${username}/mixes/${latestMix.id}`} className="zp-card-body">
-                    <span className="zp-card-art zp-collage" aria-hidden="true">
-                      {latestMix.coverUrl ? (
-                        <Image src={latestMix.coverUrl} alt="" fill sizes="120px" className="object-cover" unoptimized />
-                      ) : (
-                        [0, 1, 2, 3].map((i) => {
-                          const cover = latestMix.items[i]?.album.coverUrl;
-                          return <span key={i}>{cover ? <Image src={cover} alt="" fill sizes="60px" className="object-cover" unoptimized /> : null}</span>;
-                        })
-                      )}
-                    </span>
-                    <span className="zp-card-text">
-                      <b>{latestMix.title}</b>
-                      <span>{latestMix._count.items} {latestMix._count.items === 1 ? "record" : "records"} · made {latestMix.createdAt.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</span>
-                      <span className="zp-link">Open the mix</span>
-                    </span>
-                  </Link>
-                ) : (
-                  <div className="ms-pad zp-empty"><p>{isOwnProfile ? "Pull five or more records off your shelves and give them a running order." : "No mixes yet."}</p></div>
-                )}
-                {isOwnProfile && <div className="zp-card-foot"><NewMixButton username={user.username} /></div>}
-              </section>
-
-              <section className="ms-box zp-card">
-                <div className="ms-bar"><span>Wantlist · {user.wantlist.length}</span>{user.wantlist.length > 0 && <Link href={`/${username}/wantlist`} className="cta">See all</Link>}</div>
-                {wanted ? (
-                  <div className="zp-card-body">
-                    <Link href={`/album/${encodeURIComponent(wanted.album.discogsId)}`} className="zp-card-art" aria-label={`${wanted.album.title} by ${wanted.album.artist}`}>
-                      {wanted.album.coverUrl ? <Image src={wanted.album.coverUrl} alt="" fill sizes="120px" className="object-cover" unoptimized /> : <span className="zp-noart" aria-hidden="true" />}
-                    </Link>
-                    <span className="zp-card-text">
-                      <b><Link href={`/album/${encodeURIComponent(wanted.album.discogsId)}`}>{wanted.album.title}</Link></b>
-                      <span>{wanted.album.artist}</span>
-                      {wantedOwners > 0 && (
-                        <span>{wantedOwners} {wantedOwners === 1 ? "fan here owns" : "fans here own"} it. <Link href={`/album/${encodeURIComponent(wanted.album.discogsId)}`} className="zp-link">See who</Link></span>
-                      )}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="ms-pad zp-empty"><p>{isOwnProfile ? "Hunting for something? Add it and fans who own it can find you." : "Nothing on the wantlist yet."}</p></div>
-                )}
-                {isOwnProfile && <div className="zp-card-foot"><Link href="/search" className="ms-btn zp-wide">+ Add to wantlist</Link></div>}
-              </section>
-            </div>
-          </div>
-
-          <aside className="zp-stack">
             {(crateMates.length > 0 || isOwnProfile) && (
-              <section className="ms-box">
-                <div className="ms-bar hot"><span>Top 8 crate mates</span>{user._count.following > 8 && <Link href={`/${username}/following`} className="cta">All {user._count.following}</Link>}</div>
+              <section className="zp-box">
+                <h2 className="zp-tab">Top 8 crate mates {user._count.following > 8 && <Link href={`/${username}/following`} className="zp-more">view all</Link>}</h2>
                 {crateMates.length > 0 ? (
-                  <ul className="zp-top8">
+                  <ul className="zp-pad zp-top8">
                     {crateMates.map(({ following: f }) => (
                       <li key={f.username}>
                         <Link href={`/${f.username}`}>
@@ -438,25 +347,28 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
                     ))}
                   </ul>
                 ) : (
-                  <div className="ms-pad zp-empty"><p>Listen to a few fans from <Link href="/activity" className="zp-link">Social</Link> and your first eight show up here.</p></div>
+                  <div className="zp-pad zp-empty"><p>Listen to a few fans from <Link href="/activity" className="zp-link">Social</Link> and your first eight show up here.</p></div>
                 )}
               </section>
             )}
 
             {(hasSetup || isOwnProfile) && (
-              <section className="ms-box">
-                <div className="ms-bar"><span>The setup</span></div>
-                {isOwnProfile ? (
-                  <div className="ms-pad"><AudioSetupEditor initial={setup} /></div>
-                ) : (
-                  <dl className="zp-setup">
-                    {setup?.turntable && <><dt>Deck</dt><dd>{setup.turntable}</dd></>}
-                    {setup?.preamp && <><dt>Amp</dt><dd>{setup.preamp}</dd></>}
-                    {setup?.speakers && <><dt>Speakers</dt><dd>{setup.speakers}</dd></>}
-                  </dl>
-                )}
+              <section className="zp-box">
+                <h2 className="zp-tab">The setup</h2>
+                <div className="zp-pad">
+                  {isOwnProfile ? (
+                    <AudioSetupEditor initial={setup} />
+                  ) : (
+                    <ul className="zp-meta">
+                      {setup?.turntable && <li><b>Turntable</b> {setup.turntable}</li>}
+                      {setup?.preamp && <li><b>Amp</b> {setup.preamp}</li>}
+                      {setup?.speakers && <li><b>Speakers</b> {setup.speakers}</li>}
+                    </ul>
+                  )}
+                </div>
               </section>
             )}
+
             {guestbook && (
               <Guestbook
                 username={user.username}
@@ -473,6 +385,105 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
               />
             )}
           </aside>
+
+          {/* ── Right: the music ───────────────────────── */}
+          <div className="zp-main">
+            <dl className="zp-stats">
+              <div><dd>{recordsOwned.toLocaleString()}</dd><dt>Records</dt></div>
+              <div><dd>{listensLogged.toLocaleString()}</dd><dt><Link href={`/${username}/logs`}>Spins</Link></dt></div>
+              <div><dd>{hoursListened.toLocaleString()}</dd><dt>Hours</dt></div>
+              <div><dd>{user._count.followers.toLocaleString()}</dd><dt><Link href={`/${username}/followers`}>Fans</Link></dt></div>
+            </dl>
+
+            <NowSpinningBox
+              album={nsAlbum}
+              startedAt={nsStartedAt?.toISOString() ?? null}
+              lengthMs={nsLengthMs}
+              serverNow={requestTime()}
+              last5={last5}
+              allSpinsHref={`/${username}/logs`}
+              totalSpins={listensLogged}
+              emptyText={isOwnProfile ? "Nothing on the platter yet. Drop the needle and it shows up here." : `${user.username} hasn't spun anything yet.`}
+              emptySlot={isOwnProfile ? <QuickLogWidget /> : undefined}
+            />
+
+            <div className="zp-pair">
+              <section className="zp-box">
+                <h2 className="zp-tab">Top 5 of all time</h2>
+                <div className="zp-pad">
+                  {featured.length > 0 ? (
+                    <TopFiveList
+                      items={featured.map((c) => ({ id: c.id, album: { discogsId: c.album.discogsId, title: c.album.title, artist: c.album.artist, coverUrl: c.album.coverUrl } }))}
+                      isOwnProfile={isOwnProfile}
+                    />
+                  ) : (
+                    <FeaturedGrid items={[]} isOwnProfile={isOwnProfile} />
+                  )}
+                </div>
+              </section>
+
+              {(latestEntry || isOwnProfile) && (
+                <section className="zp-box">
+                  <h2 className="zp-tab">Liner notes</h2>
+                  {latestEntry ? (
+                    <div className="zp-pad zp-entry">
+                      <h3><Link href={albumHref(latestEntry.album.discogsId)}>{latestEntry.album.title}</Link> <span>{latestEntry.album.artist}</span></h3>
+                      <p>{latestEntry.review!.length > 320 ? `${latestEntry.review!.slice(0, 320).trimEnd()}…` : latestEntry.review}</p>
+                      <Link href={`/${username}/logs`} className="zp-link">Read the whole entry</Link>
+                    </div>
+                  ) : (
+                    <div className="zp-pad zp-empty"><p>Write a few lines next time you log a spin. Your latest entry shows up here, liner-notes style.</p></div>
+                  )}
+                </section>
+              )}
+            </div>
+
+            <div className="zp-pair">
+              <section className="zp-box">
+                <h2 className="zp-tab">Mixes {mixes.length > 0 && <Link href={`/${username}/mixes`} className="zp-more">all {mixes.length}</Link>}</h2>
+                <div className="zp-pad">
+                  {mixes.length > 0 ? (
+                    <ul className="zp-list">
+                      {mixes.slice(0, 3).map((m) => (
+                        <li key={m.id}>
+                          <Link href={`/${username}/mixes/${m.id}`}>{m.title}</Link>
+                          <span className="zp-sub">{m._count.items} {m._count.items === 1 ? "record" : "records"}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="zp-empty"><p>{isOwnProfile ? "Pull five or more records off your shelves and give them a running order." : "No mixes yet."}</p></div>
+                  )}
+                  {isOwnProfile && <div className="zp-foot"><NewMixButton username={user.username} /></div>}
+                </div>
+              </section>
+
+              <section className="zp-box">
+                <h2 className="zp-tab">Wantlist <span className="zp-count">({user.wantlist.length})</span> {user.wantlist.length > 3 && <Link href={`/${username}/wantlist`} className="zp-more">see all</Link>}</h2>
+                <div className="zp-pad">
+                  {wants.length > 0 ? (
+                    <ul className="zp-list">
+                      {wants.map((w) => {
+                        const owners = ownersByAlbum.get(w.albumId) ?? 0;
+                        return (
+                          <li key={w.id}>
+                            <span className="zp-list-main">
+                              <Link href={albumHref(w.album.discogsId)}>{w.album.title}</Link>
+                              <span className="zp-sub">{w.album.artist}</span>
+                            </span>
+                            {owners > 0 && <Link href={albumHref(w.album.discogsId)} className="zp-sticker-sm">{owners} here own it</Link>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <div className="zp-empty"><p>{isOwnProfile ? "Hunting for something? Add it and fans who own it can find you." : "Nothing on the wantlist yet."}</p></div>
+                  )}
+                  {isOwnProfile && <div className="zp-foot"><Link href="/search" className="zp-btn zp-wide">+ Add to wantlist</Link></div>}
+                </div>
+              </section>
+            </div>
+          </div>
         </div>
 
         {/* ── The whole collection ───────────────────────── */}

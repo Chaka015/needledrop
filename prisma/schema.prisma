@@ -17,6 +17,7 @@ model User {
   avatarUrl           String?
   nowSpinning         String?
   skin                String?
+  profileSkin         String?          // profile look: shop | night | sale
   nowSpinningSource   String?
   spotifyAccessToken  String?
   spotifyId           String?
