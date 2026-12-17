@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
@@ -254,7 +255,7 @@ async function ensureDiscogsAlbum(discogsId: string): Promise<void> {
     await prisma.album.upsert({
       where:  { discogsId },
       update: { title, artist, releaseYear, coverUrl, genre },
-      create: { discogsId, title, artist, releaseYear, coverUrl, genre, label: null },
+      create: { discogsId, discogsMasterId: discogsId, title, artist, releaseYear, coverUrl, genre, label: null },
     });
   } catch { /* non-fatal */ }
 }
@@ -382,6 +383,15 @@ export default async function AlbumPage({ params, searchParams }: Props) {
       where: { discogsId: { equals: discogsId, mode: "insensitive" } },
       include: ALBUM_INCLUDES,
     }) ?? null;
+  }
+
+  // Merged into another album (one album per record): send old links there.
+  if (!album) {
+    const moved = await prisma.albumRedirect.findUnique({ where: { discogsId } });
+    const target = moved
+      ? await prisma.album.findUnique({ where: { id: moved.albumId }, select: { discogsId: true } })
+      : null;
+    if (target) redirect(`/album/${encodeURIComponent(target.discogsId)}`);
   }
 
   // Self-heal for spotify: fetch from Spotify API and upsert, then retry.

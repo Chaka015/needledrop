@@ -54,6 +54,8 @@ export default function AddToCollection() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         discogsId: result.discogsId,
+        // Dig searches Discogs masters: one album per record
+        discogsMasterId: result.discogsId,
         title: result.albumTitle,
         artist: result.artist,
         releaseYear: result.releaseYear,

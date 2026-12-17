@@ -91,15 +91,23 @@ model Album {
   catalogNumber String?
   formats       Json?
   genreTags     Json?
-  genres        String[]
+  genres        String[]       @default([])
   spotifyId     String?
   isInCatalog   Boolean        @default(false)
   visibility    String         @default("hidden")
+  // One album per record: discogsId stays the URL slug; these say what it is.
+  discogsMasterId  String?     @unique
+  discogsReleaseId String?
+  mbReleaseGroupId String?     @unique
+  mbReleaseId      String?
   comments      AlbumComment[]
   collection    Collection[]
   logs          ListeningLog[]
   mixItems      MixItem[]
   wantlist      Wantlist[]
+
+  @@index([discogsReleaseId])
+  @@index([mbReleaseId])
 }
 
 model Spin {
@@ -255,4 +263,20 @@ model CommentSpin {
   User         User         @relation(fields: [userId], references: [id])
 
   @@unique([userId, commentId])
+}
+
+// Discogs answers for a scanned barcode, so the next scan of the same record
+// (by anyone) skips Discogs. Keyed by the EAN-13 form of the code.
+model BarcodeLookup {
+  code      String   @id
+  results   Json
+  fetchedAt DateTime @default(now())
+}
+
+// Old album addresses that were merged into another album (one album per
+// record), so /album/<old id> links keep working.
+model AlbumRedirect {
+  discogsId String   @id
+  albumId   String
+  createdAt DateTime @default(now())
 }
