@@ -59,6 +59,9 @@ function toAlbum(item: DiscogsCollectionItem) {
     artist: artistName(info.artists),
     releaseYear: info.year && info.year > 0 ? info.year : null,
     coverUrl: safeCoverUrl(cover),
+    // Discogs' own small version, and where the cover came from
+    coverThumbUrl: safeCoverUrl(info.thumb),
+    coverSource: safeCoverUrl(cover) ? "discogs" : null,
     label: info.labels?.[0]?.name ? cleanDiscogsName(info.labels[0].name).slice(0, 200) : null,
     genre: info.genres?.[0] ?? null,
     genres,

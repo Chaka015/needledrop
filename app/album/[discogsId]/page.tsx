@@ -7,13 +7,14 @@ import { SPOTIFY_ENABLED } from "@/lib/features";
 import Image from "next/image";
 import Link from "next/link";
 import AlbumActions from "@/components/AlbumActions";
+import CoverArt from "@/components/CoverArt";
 import AlbumTabsClient from "@/components/AlbumTabsClient";
 import GenreEditor from "@/components/GenreEditor";
 import AddToDatabaseTrigger from "@/components/AddToDatabaseTrigger";
 import { mbFetch } from "@/lib/musicbrainz";
 import { discogsConfigured, discogsFetch } from "@/lib/discogs";
 import { cleanDiscogsName, upsertSharedAlbum, type AlbumInput } from "@/lib/albumWrites";
-import { catalogState, fillAlbumFromSources, storedTracks } from "@/lib/catalog";
+import { catalogState, copySmallCover, fillAlbumFromSources, storedTracks } from "@/lib/catalog";
 
 // First visit to an album we've never filled: wait this long for Discogs and
 // MusicBrainz, then show what we have (the next visit tries again).
@@ -429,6 +430,13 @@ export default async function AlbumPage({ params, searchParams }: Props) {
   } else if (state !== "fresh") {
     const id = album.id;
     after(() => fillAlbumFromSources(id, { signal: AbortSignal.timeout(20_000) }).then(() => undefined, () => undefined));
+  } else if (!album.coverCopyUrl && album.coverThumbUrl) {
+    // Filled, but our small copy of the cover is missing (storage was busy or not set up then)
+    const { id, coverThumbUrl } = album;
+    after(async () => {
+      const copy = await copySmallCover(id, coverThumbUrl, { signal: AbortSignal.timeout(10_000) });
+      if (copy) await prisma.album.update({ where: { id }, data: { coverCopyUrl: copy } }).catch(() => null);
+    });
   }
 
   const pressings = await prisma.pressing.findMany({
@@ -515,15 +523,8 @@ export default async function AlbumPage({ params, searchParams }: Props) {
         {/* ── Album hero ──────────────────────────── */}
         <div className="ms-album-hero">
           <div>
-            {album.coverUrl ? (
-              <Image src={album.coverUrl} alt={album.title} width={280} height={280}
-                className="object-cover"
-                style={{ width: "100%", borderRadius: 4, border: `2px solid ${C.border}`, display: "block" }} unoptimized />
-            ) : (
-              <div style={{ width: "100%", aspectRatio: "1", background: C.surface, borderRadius: 4, border: `2px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <span style={{ fontFamily: "var(--font-nd-mono)", fontSize: 13, color: C.subtle }}>No art</span>
-              </div>
-            )}
+            <CoverArt src={album.coverUrl} fallback={album.coverCopyUrl} alt={album.title} size={280}
+              style={{ width: "100%", borderRadius: 4, border: `2px solid ${C.border}`, display: "block" }} />
             <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
               {currentUser ? (
                 <AlbumActions

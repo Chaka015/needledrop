@@ -10,6 +10,7 @@
 // - One matcher: a name search only counts when lib/matching.ts agrees.
 
 import type { Album, Prisma } from "@prisma/client";
+import { put } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { mbFetch } from "@/lib/musicbrainz";
 import { discogsConfigured, discogsFetch } from "@/lib/discogs";
@@ -344,6 +345,39 @@ export async function coverLooksReal(url: string, opts: FetchOpts = {}): Promise
   }
 }
 
+/** Our copy of a cover is only ever the small version: this is the most we keep. */
+export const MAX_COVER_COPY_BYTES = 150 * 1024;
+const COPY_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+
+/**
+ * Keep our own copy of the small version of a cover in Vercel Blob, so lists
+ * still have art if a source moves or blocks its images. Never the full-size
+ * cover (Jordan, 2026-12-17: low quality versions only). Returns the copy's
+ * address, or null when there's no small version, it isn't an image, it's too
+ * big, or storage isn't set up.
+ */
+export async function copySmallCover(albumId: string, smallUrl: string | null, opts: FetchOpts = {}): Promise<string | null> {
+  if (!smallUrl || !process.env.BLOB_READ_WRITE_TOKEN || !safeCoverUrl(smallUrl)) return null;
+  try {
+    const res = await fetch(smallUrl, { redirect: "follow", signal: opts.signal, cache: "no-store" });
+    if (!res.ok) return null;
+    const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+    const ext = COPY_TYPES[type];
+    if (!ext) return null;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (bytes.length < 200 || bytes.length > MAX_COVER_COPY_BYTES) return null;
+    const blob = await put(`covers/${albumId}.${ext}`, bytes, {
+      access: "public",
+      contentType: type,
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    });
+    return blob.url;
+  } catch {
+    return null;
+  }
+}
+
 // ── Pressings ─────────────────────────────────────────────────────────────
 
 export interface PressingInput {
@@ -437,8 +471,9 @@ export function planAlbumFill(
       if (source) data.coverSource = source;
     }
     if (!album.coverThumbUrl) {
+      // A Discogs cover's small version comes from the record's Discogs images
       const thumb = coverThumbFor(album.coverUrl) ??
-        (discogs?.coverThumbUrl && discogs.coverUrl === album.coverUrl ? discogs.coverThumbUrl : null);
+        (discogs?.coverThumbUrl && coverSourceOf(album.coverUrl) === "discogs" ? discogs.coverThumbUrl : null);
       if (thumb) data.coverThumbUrl = thumb;
     }
   } else if (extra.coverChecked) {
@@ -501,6 +536,13 @@ export async function fillAlbumFromSources(albumId: string, opts: FetchOpts & { 
       delete data.mbReleaseGroupId;
       await prisma.album.update({ where: { id: album.id }, data });
     }
+  }
+
+  // Our own copy of the small cover, once there is one to copy
+  const current = await prisma.album.findUnique({ where: { id: album.id }, select: { coverThumbUrl: true, coverCopyUrl: true } });
+  if (current && !current.coverCopyUrl && current.coverThumbUrl) {
+    const copy = await copySmallCover(album.id, current.coverThumbUrl, opts);
+    if (copy) await prisma.album.update({ where: { id: album.id }, data: { coverCopyUrl: copy } });
   }
 
   const pressings = [...(discogsFacts?.pressings ?? [])];

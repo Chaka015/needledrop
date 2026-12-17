@@ -2,6 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogState, fillAlbumFromSources, parseDuration, planAlbumFill, storedTracks } from "@/lib/catalog";
 import { json, makeAlbum, mockFetch, prisma, resetDb } from "./helpers";
 
+const put = vi.fn(async (path: string, body: Buffer) => ({ url: `https://store.public.blob.vercel-storage.com/${path}`, size: body.length }));
+vi.mock("@vercel/blob", () => ({ put: (...args: unknown[]) => put(...(args as [string, Buffer])) }));
+
+const image = (bytes: number) =>
+  new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": "image/jpeg" } });
+
 const MB_RELEASE = {
   id: "11111111-1111-1111-1111-111111111111",
   title: "Maggot Brain",
@@ -42,6 +48,7 @@ function sources(overrides: { mb?: (url: string) => Response | null } = {}) {
     }
     const custom = overrides.mb?.(url);
     if (custom) return custom;
+    if (url.endsWith("/front-250") || url.endsWith("/150.jpg")) return image(20_000);
     if (url.includes("musicbrainz.org/ws/2/release/?query=")) return json({ releases: [MB_RELEASE] });
     if (url.includes(`musicbrainz.org/ws/2/release/${MB_RELEASE.id}`)) return json(MB_RELEASE);
     if (url.endsWith("/masters/64712")) return json(MASTER);
@@ -141,6 +148,35 @@ describe("own the catalog: filling an album from the sources", () => {
     await fillAlbumFromSources(album.id);
     const saved = await prisma.album.findUniqueOrThrow({ where: { id: album.id } });
     expect(saved.coverUrl).toBeNull();
+  });
+});
+
+describe("our own copies of small covers", () => {
+  beforeEach(async () => { await resetDb(); put.mockClear(); vi.stubEnv("DISCOGS_TOKEN", "test-token"); vi.stubEnv("BLOB_READ_WRITE_TOKEN", "test-blob"); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  it("copies the small version, never the full-size cover", async () => {
+    const album = await makeAlbum({ discogsId: "64712", discogsMasterId: "64712", title: "Maggot Brain" });
+    sources();
+    await fillAlbumFromSources(album.id);
+    const saved = await prisma.album.findUniqueOrThrow({ where: { id: album.id } });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0][0]).toBe(`covers/${album.id}.jpg`);
+    expect(saved.coverCopyUrl).toBe(`https://store.public.blob.vercel-storage.com/covers/${album.id}.jpg`);
+  });
+
+  it("keeps nothing when the small version is too big or storage isn't set up", async () => {
+    const album = await makeAlbum({ discogsId: "64712", discogsMasterId: "64712", title: "Maggot Brain" });
+    sources({ mb: (url) => (url.endsWith("/front-250") ? image(400_000) : null) });
+    await fillAlbumFromSources(album.id);
+    expect(put).not.toHaveBeenCalled();
+    expect((await prisma.album.findUniqueOrThrow({ where: { id: album.id } })).coverCopyUrl).toBeNull();
+
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
+    const other = await makeAlbum({ discogsId: "x1", discogsMasterId: "64712x", title: "Maggot Brain" });
+    sources();
+    await fillAlbumFromSources(other.id);
+    expect(put).not.toHaveBeenCalled();
   });
 });
 

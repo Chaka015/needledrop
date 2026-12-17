@@ -2,6 +2,7 @@
 ALTER TABLE "Album" ADD COLUMN     "catalogFetchedAt" TIMESTAMP(3),
 ADD COLUMN     "coverSource" TEXT,
 ADD COLUMN     "coverThumbUrl" TEXT,
+ADD COLUMN     "coverCopyUrl" TEXT,
 ADD COLUMN     "discogsGenres" TEXT[] DEFAULT ARRAY[]::TEXT[],
 ADD COLUMN     "discogsStyles" TEXT[] DEFAULT ARRAY[]::TEXT[],
 ADD COLUMN     "mbGenres" TEXT[] DEFAULT ARRAY[]::TEXT[],

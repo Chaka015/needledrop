@@ -108,7 +108,8 @@ model Album {
   discogsStyles    String[]    @default([])
   mbGenres         String[]    @default([])
   coverSource      String?     // "discogs" | "coverartarchive" | "fan" | "spotify"
-  coverThumbUrl    String?     // small version for lists
+  coverThumbUrl    String?     // small version for lists, at the source
+  coverCopyUrl     String?     // our own copy of the small version (Vercel Blob)
   catalogFetchedAt DateTime?   // last time we filled this album from the sources
   comments      AlbumComment[]
   pressings     Pressing[]

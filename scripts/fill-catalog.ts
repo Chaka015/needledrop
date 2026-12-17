@@ -11,7 +11,8 @@
 //
 // Run: npx tsx --env-file=.env scripts/fill-catalog.ts [--confirm] [--limit=200] [--refresh]
 //   --refresh  also refill albums filled more than 180 days ago
-// Needs DATABASE_URL and DISCOGS_TOKEN. MusicBrainz allows about one call a
+// Needs DATABASE_URL and DISCOGS_TOKEN, plus BLOB_READ_WRITE_TOKEN to keep our
+// own small copies of covers (without it, album pages make the copies later). MusicBrainz allows about one call a
 // second, so this takes roughly 3 seconds an album.
 
 import { prisma } from "@/lib/prisma";
