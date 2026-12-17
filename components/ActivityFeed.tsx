@@ -218,13 +218,9 @@ export default function ActivityFeed({
             <button
               key={key}
               onClick={() => togglePref(key)}
-              className="ms-fmt"
-              style={{
-                background: prefs[key] ? "var(--skin-accent)" : "var(--skin-surface)",
-                color: prefs[key] ? "var(--skin-accent-ink)" : "var(--skin-muted)",
-                borderColor: prefs[key] ? "var(--skin-accent)" : "var(--skin-border)",
-                cursor: "pointer",
-              }}>
+              type="button"
+              aria-pressed={prefs[key]}
+              className={"nd-chip" + (prefs[key] ? " on" : "")}>
               {label}
             </button>
           ))}
@@ -277,9 +273,9 @@ function AlbumArt({ coverUrl, title, size = 40 }: { coverUrl: string | null; tit
   return coverUrl ? (
     <Image src={coverUrl} alt={title} width={size} height={size}
       className="object-cover shrink-0"
-      style={{ width: size, height: size, borderRadius: 4 }} unoptimized />
+      style={{ width: size, height: size, border: "2px solid var(--skin-border)" }} unoptimized />
   ) : (
-    <div className="shrink-0" style={{ width: size, height: size, backgroundColor: C.surfaceRaised, borderRadius: 4 }} />
+    <div className="shrink-0" style={{ width: size, height: size, backgroundColor: C.surfaceRaised, border: "2px solid var(--skin-border)" }} />
   );
 }
 
@@ -352,18 +348,18 @@ function FeedCard({
       <div className="ms-box" style={{ display: "flex", gap: 16, padding: 16, alignItems: "center" }}>
         <Link href={`/${item.user.username}`} style={{ flexShrink: 0 }}><Avatar user={item.user} /></Link>
         <Link href={`/album/${encodeURIComponent(item.album.discogsId)}`} style={{ flexShrink: 0 }}>
-          <AlbumArt coverUrl={item.album.coverUrl} title={item.album.title} />
+          <AlbumArt coverUrl={item.album.coverUrl} title={item.album.title} size={72} />
         </Link>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, color: C.muted, marginBottom: 2 }}>
             <Link href={`/${item.user.username}`} style={{ fontWeight: 700, color: C.text }}>{item.user.username}</Link>
             {" "}added to collection
           </div>
-          <Link href={`/album/${encodeURIComponent(item.album.discogsId)}`} style={{ fontWeight: 600, fontSize: 14, color: C.text }}>{item.album.title}</Link>
+          <Link href={`/album/${encodeURIComponent(item.album.discogsId)}`} className="nd-feed-title">{item.album.title}</Link>
           {item.album.artistMbid ? (
-            <Link href={`/artist/${item.album.artistMbid}`} style={{ display: "block", fontSize: 12, color: C.muted, fontFamily: "var(--font-nd-mono)" }}>{item.album.artist}</Link>
+            <Link href={`/artist/${item.album.artistMbid}`} style={{ display: "block", fontSize: 13, color: C.muted }}>{item.album.artist}</Link>
           ) : (
-            <div style={{ fontSize: 12, color: C.muted, fontFamily: "var(--font-nd-mono)" }}>{item.album.artist}</div>
+            <div style={{ fontSize: 13, color: C.muted }}>{item.album.artist}</div>
           )}
         </div>
         <span className="ms-time">{relTime(item.timestamp)}</span>
@@ -373,8 +369,8 @@ function FeedCard({
 
   if (item.type === "follow") {
     return (
-      <div className="ms-box" style={{ display: "flex", gap: 12, padding: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <Link href={`/${item.follower.username}`} style={{ flexShrink: 0 }}><Avatar user={item.follower} size={32} /></Link>
+      <div className="nd-note">
+        <Link href={`/${item.follower.username}`} style={{ flexShrink: 0 }}><Avatar user={item.follower} size={28} /></Link>
         <Link href={`/${item.follower.username}`} style={{ fontWeight: 700, color: C.text }}>{item.follower.username}</Link>
         <span style={{ color: C.muted, fontSize: 13 }}>is now listening to</span>
         <Link href={`/${item.following.username}`} style={{ flexShrink: 0 }}><Avatar user={item.following} size={24} /></Link>
@@ -394,10 +390,10 @@ function FeedCard({
             {" "}dropped a new mix
           </div>
           <Link href={`/${item.user.username}/mixes/${item.mix.id}`}
-            style={{ fontFamily: "var(--font-nd-serif)", fontSize: 17, fontWeight: 600, color: C.text }}>
+            className="nd-feed-title big">
             {item.mix.title}
           </Link>
-          <div className="ms-time" style={{ marginTop: 2 }}>{item.mix.itemCount} RECORDS · {relTime(item.timestamp)}</div>
+          <div className="ms-time" style={{ marginTop: 2 }}>{item.mix.itemCount} records · {relTime(item.timestamp)}</div>
         </div>
       </div>
     );
@@ -408,18 +404,18 @@ function FeedCard({
       <div className="ms-box" style={{ display: "flex", gap: 16, padding: 16, alignItems: "center" }}>
         <Link href={`/${item.user.username}`} style={{ flexShrink: 0 }}><Avatar user={item.user} /></Link>
         <Link href={`/album/${encodeURIComponent(item.album.discogsId)}`} style={{ flexShrink: 0 }}>
-          <AlbumArt coverUrl={item.album.coverUrl} title={item.album.title} />
+          <AlbumArt coverUrl={item.album.coverUrl} title={item.album.title} size={72} />
         </Link>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, color: C.muted, marginBottom: 2 }}>
             <Link href={`/${item.user.username}`} style={{ fontWeight: 700, color: C.text }}>{item.user.username}</Link>
             {" "}↻ spun a listen
           </div>
-          <Link href={`/album/${encodeURIComponent(item.album.discogsId)}`} style={{ fontWeight: 600, fontSize: 14, color: C.text }}>{item.album.title}</Link>
+          <Link href={`/album/${encodeURIComponent(item.album.discogsId)}`} className="nd-feed-title">{item.album.title}</Link>
           {item.album.artistMbid ? (
-            <Link href={`/artist/${item.album.artistMbid}`} style={{ display: "block", fontSize: 12, color: C.muted, fontFamily: "var(--font-nd-mono)" }}>{item.album.artist}</Link>
+            <Link href={`/artist/${item.album.artistMbid}`} style={{ display: "block", fontSize: 13, color: C.muted }}>{item.album.artist}</Link>
           ) : (
-            <div style={{ fontSize: 12, color: C.muted, fontFamily: "var(--font-nd-mono)" }}>{item.album.artist}</div>
+            <div style={{ fontSize: 13, color: C.muted }}>{item.album.artist}</div>
           )}
         </div>
         <span className="ms-time">{relTime(item.timestamp)}</span>
@@ -430,7 +426,7 @@ function FeedCard({
   if (item.type === "digest") {
     const day = new Date(item.timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" });
     return (
-      <div className="ms-box" style={{ display: "flex", gap: 16, padding: 16, borderLeft: "4px solid var(--skin-surface-raised)" }}>
+      <div className="ms-box" style={{ display: "flex", gap: 16, padding: 16, }}>
         <Link href={`/${item.user.username}`} style={{ flexShrink: 0 }}><Avatar user={item.user} /></Link>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, color: C.muted, marginBottom: 8 }}>
@@ -442,10 +438,10 @@ function FeedCard({
           <div style={{ display: "flex", gap: 6 }}>
             {item.albums.slice(0, 4).map((a, i) => (
               a.coverUrl ? (
-                <Image key={i} src={a.coverUrl} alt={a.title} width={36} height={36}
-                  className="object-cover" style={{ width: 36, height: 36, borderRadius: 4, flexShrink: 0 }} unoptimized />
+                <Image key={i} src={a.coverUrl} alt={a.title} width={56} height={56}
+                  className="object-cover" style={{ width: 56, height: 56, border: "2px solid var(--skin-border)", flexShrink: 0 }} unoptimized />
               ) : (
-                <div key={i} style={{ width: 36, height: 36, background: C.surfaceRaised, borderRadius: 4, flexShrink: 0 }} />
+                <div key={i} style={{ width: 56, height: 56, background: C.surfaceRaised, border: "2px solid var(--skin-border)", flexShrink: 0 }} />
               )
             ))}
           </div>
@@ -489,9 +485,8 @@ function JoinCard({ item }: { item: Extract<FeedItem, { type: "join" }> }) {
     setLoading(false);
   }
 
-  const cardStyle = { backgroundColor: C.surface, border: `1px solid ${C.border}` };
   return (
-    <div className="flex items-center gap-4 p-4" style={cardStyle}>
+    <div className="nd-note">
       <Link href={`/${item.user.username}`} className="shrink-0">
         <Avatar user={item.user} />
       </Link>
@@ -501,22 +496,16 @@ function JoinCard({ item }: { item: Extract<FeedItem, { type: "join" }> }) {
             {item.user.username}
           </Link>{" "}just joined NeedleDrop 👋
         </div>
-        <div className="text-xs font-mono mt-0.5" style={{ color: C.subtle }}>
+        <div className="ms-time">
           {new Date(item.timestamp).toLocaleDateString()}
         </div>
       </div>
       <button
+        type="button"
         onClick={handleFollow}
         disabled={loading}
-        className="shrink-0 px-4 py-2 text-xs font-mono transition-colors duration-100"
-        style={{
-          backgroundColor: isFollowing ? C.surfaceRaised : C.accent,
-          color: isFollowing ? C.muted : C.text,
-          borderRadius: 4,
-          border: `1px solid ${isFollowing ? C.border : C.accent}`,
-          opacity: loading ? 0.4 : 1,
-        }}>
-        {isFollowing ? "FOLLOWING" : "FOLLOW"}
+        className={"ms-btn sm" + (isFollowing ? "" : " fill")}>
+        {isFollowing ? "Listening" : "Follow"}
       </button>
     </div>
   );
