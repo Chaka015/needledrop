@@ -163,7 +163,7 @@ export default function SettingsClient({ user }: SettingsClientProps) {
 
           {/* Status messages */}
           {error && (
-            <p style={{ fontSize: 12, color: "var(--skin-hot)", fontFamily: "var(--font-nd-mono)", margin: 0 }}>
+            <p style={{ fontSize: 12, color: "var(--skin-text)", fontFamily: "var(--font-nd-mono)", margin: 0 }}>
               ✗ {error}
             </p>
           )}

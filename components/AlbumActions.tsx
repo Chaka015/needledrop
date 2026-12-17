@@ -4,16 +4,6 @@ import { useState } from "react";
 import LogListenModal from "./LogListenModal";
 import { useRouter } from "next/navigation";
 
-const C = {
-  surface:       "var(--skin-surface)",
-  surfaceRaised: "var(--skin-surface-raised)",
-  border:        "var(--skin-border)",
-  text:          "var(--skin-text)",
-  muted:         "var(--skin-muted)",
-  subtle:        "var(--skin-subtle)",
-  accent:        "var(--skin-accent)",
-  accentHover:   "var(--skin-accent-hover)",
-};
 
 interface AlbumActionsProps {
   albumId: string;
@@ -82,45 +72,35 @@ export default function AlbumActions({
 
   return (
     <>
-      <div className="flex gap-2 flex-wrap">
+      <div className="nd-album-actions">
         <button
           onClick={() => setShowLog(true)}
-          className="px-4 py-2 text-xs font-mono transition-colors duration-100"
-          style={{ backgroundColor: C.accent, color: C.text, borderRadius: 4 }}
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = C.accentHover)}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = C.accent)}
+          type="button"
+          className="ms-btn fill nd-big"
         >
-          LOG LISTEN
+          Log a spin
         </button>
 
         <button
           onClick={handleToggleCollection}
           disabled={loadingCollection}
-          className="px-4 py-2 text-xs font-mono transition-colors duration-100"
-          style={{
-            backgroundColor: inCollection ? C.surfaceRaised : C.surface,
-            color: inCollection ? C.subtle : C.muted,
-            borderRadius: 4,
-            border: `1px solid ${C.border}`,
-            opacity: loadingCollection ? 0.4 : 1,
-          }}
+          type="button"
+          aria-pressed={inCollection}
+          className={"ms-btn nd-big" + (inCollection ? " on" : "")}
+          style={{ opacity: loadingCollection ? 0.4 : 1 }}
         >
-          {inCollection ? "✓ IN COLLECTION" : "+ ADD TO COLLECTION"}
+          {inCollection ? "✓ In your collection" : "+ Add to collection"}
         </button>
 
         <button
           onClick={handleToggleWantlist}
           disabled={loadingWantlist}
-          className="px-4 py-2 text-xs font-mono transition-colors duration-100"
-          style={{
-            backgroundColor: inWantlist ? C.surfaceRaised : C.surface,
-            color: inWantlist ? C.subtle : C.muted,
-            borderRadius: 4,
-            border: `1px solid ${C.border}`,
-            opacity: loadingWantlist ? 0.4 : 1,
-          }}
+          type="button"
+          aria-pressed={inWantlist}
+          className={"ms-btn nd-big" + (inWantlist ? " on" : "")}
+          style={{ opacity: loadingWantlist ? 0.4 : 1 }}
         >
-          {inWantlist ? "✓ WANTLISTED" : "+ WANTLIST"}
+          {inWantlist ? "✓ On your wantlist" : "+ Wantlist"}
         </button>
       </div>
 

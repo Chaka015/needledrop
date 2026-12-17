@@ -97,7 +97,7 @@ export default function MonthlyCalendarChart({
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 240px", gap: 0, border: `1px solid ${C.border}`, backgroundColor: C.surface }}>
+    <div className="nd-cal">
       {/* Left: calendar */}
       <div
         style={{

@@ -511,24 +511,12 @@ export default function AlbumTabsClient({
   return (
     <div>
       {/* Tabs */}
-      <div className="flex gap-0 mb-6" style={{ borderBottom: `1px solid ${C.border}` }}>
+      <div className="ms-tabs nd-box-tabs" role="tablist">
         {TABS.map((t) => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)}
-            className="px-4 py-2 text-xs font-mono uppercase tracking-widest transition-colors duration-100"
-            style={{
-              color: activeTab === t.key ? C.text : C.subtle,
-              borderBottom: activeTab === t.key ? `2px solid ${C.accent}` : "2px solid transparent",
-              marginBottom: -1, background: "none", border: "none", cursor: "pointer",
-              borderBottomColor: activeTab === t.key ? C.accent : "transparent",
-              borderBottomWidth: 2,
-              borderBottomStyle: "solid",
-            }}>
+          <button key={t.key} type="button" role="tab" aria-selected={activeTab === t.key} onClick={() => setActiveTab(t.key)}
+            className={"ms-tab" + (activeTab === t.key ? " on" : "")}>
             {t.label}
-            {t.count !== undefined && t.count > 0 && (
-              <span className="ml-1.5 text-xs" style={{ color: activeTab === t.key ? C.muted : C.subtle }}>
-                {t.count}
-              </span>
-            )}
+            {t.count !== undefined && t.count > 0 && <span style={{ marginLeft: 6, opacity: .75 }}>{t.count}</span>}
           </button>
         ))}
       </div>

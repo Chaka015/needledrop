@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Newsreader, Hanken_Grotesk, Space_Mono, Anton, Archivo, Archivo_Black } from "next/font/google";
+import { Anton, Archivo, Archivo_Black } from "next/font/google";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
@@ -14,33 +14,12 @@ import { isPlaceholderUsername } from "@/lib/usernames";
 import { SITE_URL } from "@/lib/site";
 import { getSkin, skinToVars } from "@/lib/skins";
 
-const newsreader = Newsreader({
-  variable: "--font-nd-serif",
-  subsets: ["latin"],
-  style: ["normal", "italic"],
-  weight: ["400", "600"],
-  display: "swap",
-});
-
-const hankenGrotesk = Hanken_Grotesk({
-  variable: "--font-nd-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
-
-const spaceMono = Space_Mono({
-  variable: "--font-nd-mono",
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  display: "swap",
-});
-
-// Profile skin (record-shop remix): Anton for big type, Archivo Black for
-// tabs and buttons, Archivo for body. Not preloaded: only the profile uses them.
-const anton = Anton({ variable: "--font-nd-display", subsets: ["latin"], weight: "400", display: "swap", preload: false });
-const archivoBlack = Archivo_Black({ variable: "--font-nd-heavy", subsets: ["latin"], weight: "400", display: "swap", preload: false });
-const archivo = Archivo({ variable: "--font-nd-body", subsets: ["latin"], weight: ["400", "500", "700"], display: "swap", preload: false });
+// Record-shop remix type, site-wide: Anton for big type and numbers, Archivo
+// Black for tabs, labels and buttons, Archivo for body. globals.css points the
+// older --font-nd-sans/serif/mono names at these.
+const anton = Anton({ variable: "--font-nd-display", subsets: ["latin"], weight: "400", display: "swap" });
+const archivoBlack = Archivo_Black({ variable: "--font-nd-heavy", subsets: ["latin"], weight: "400", display: "swap" });
+const archivo = Archivo({ variable: "--font-nd-body", subsets: ["latin"], weight: ["400", "500", "700", "800"], display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -123,7 +102,7 @@ export default async function RootLayout({
     <ClerkProvider>
       <html
         lang="en"
-        className={`${newsreader.variable} ${hankenGrotesk.variable} ${spaceMono.variable} ${anton.variable} ${archivoBlack.variable} ${archivo.variable} h-full`}
+        className={`${anton.variable} ${archivoBlack.variable} ${archivo.variable} h-full`}
         style={globalSkinVars}
       >
         <body className="min-h-full flex flex-col">
