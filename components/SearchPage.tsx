@@ -5,16 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-const C = {
-  surface:       "var(--skin-surface)",
-  surfaceRaised: "var(--skin-surface-raised)",
-  border:        "var(--skin-border)",
-  text:          "var(--skin-text)",
-  muted:         "var(--skin-muted)",
-  subtle:        "var(--skin-subtle)",
-  accent:        "var(--skin-accent)",
-  accentHover:   "var(--skin-accent-hover)",
-};
 
 const DIGS_KEY = "needledrop_recent_digs";
 const MAX_DIGS = 10;
@@ -57,7 +47,7 @@ export default function SearchPage({ query, initialTab, users, albums, isLoggedI
   const router = useRouter();
   const [tab, setTab] = useState<"fans" | "albums">(initialTab);
   const [visibleUsers, setVisibleUsers] = useState(5);
-  const [visibleAlbums, setVisibleAlbums] = useState(5);
+  const [visibleAlbums, setVisibleAlbums] = useState(12);
   const [followStates, setFollowStates] = useState<Record<string, boolean>>(
     Object.fromEntries(users.map((u) => [u.id, u.isFollowing]))
   );
@@ -135,296 +125,211 @@ export default function SearchPage({ query, initialTab, users, albums, isLoggedI
     router.push(`/search?q=${encodeURIComponent(term)}`);
   }
 
-  return (
-    <div>
-      <h1 className="text-xs font-mono uppercase tracking-widest mb-6" style={{ color: C.subtle }}>
-        {query ? `Results for "${query}"` : "Dig"}
-      </h1>
+  const [draft, setDraft] = useState(query);
 
-      {/* Tabs — Albums first, Fans second */}
-      <div className="flex gap-0 mb-6" style={{ borderBottom: `1px solid ${C.border}` }}>
-        {(["albums", "fans"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => { setTab(t); if (t === "albums") loadDiscogsResults(); }}
-            className="px-5 py-2 text-xs font-mono uppercase tracking-widest transition-colors duration-100"
-            style={{
-              color: tab === t ? C.text : C.subtle,
-              borderBottom: tab === t ? `2px solid ${C.accent}` : "2px solid transparent",
-              marginBottom: -1,
-            }}
-          >
-            {t} {t === "albums" ? `(${albums.length})` : `(${users.length})`}
-          </button>
-        ))}
+  function submitDig(e: React.FormEvent) {
+    e.preventDefault();
+    const q = draft.trim();
+    if (q) router.push(`/search?q=${encodeURIComponent(q)}`);
+  }
+
+  return (
+    <div className="nd-dig">
+      <h1 className="ms-h1">Dig</h1>
+
+      {/* Dig box: big search plus recent digs */}
+      <div className="ms-box nd-dig-box">
+        <form onSubmit={submitDig} className="nd-dig-form" role="search">
+          <label htmlFor="nd-dig-q" className="sr-only">Dig for records, artists or fans</label>
+          <input
+            id="nd-dig-q"
+            type="search"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Records, artists, fans"
+            className="nd-input nd-dig-input"
+            autoFocus={!query}
+          />
+          <button type="submit" className="ms-btn fill nd-big">Dig</button>
+        </form>
+        {recentDigs.length > 0 && (
+          <div className="nd-dig-recent">
+            <span>Recent digs:</span>
+            {recentDigs.map((term) => (
+              <span key={term} className="nd-dig-chip">
+                <button type="button" onClick={() => redig(term)}>{term}</button>
+                <button type="button" onClick={() => removeDig(term)} aria-label={`Remove "${term}" from recent digs`}>×</button>
+              </span>
+            ))}
+            <button type="button" className="nd-dig-clear" onClick={clearAllDigs}>Clear all</button>
+          </div>
+        )}
       </div>
 
-      {/* Albums tab */}
-      {tab === "albums" && (
-        <div className="space-y-6">
-          {albums.length > 0 && (
-            <div>
-              <h2 className="text-xs font-mono uppercase tracking-widest mb-3" style={{ color: C.subtle }}>
-                On NeedleDrop
-              </h2>
-              <div className="space-y-2">
-                {albums.slice(0, visibleAlbums).map((album) => (
-                  <AlbumRow key={album.discogsId} album={album} showStats />
-                ))}
-                {albums.length > visibleAlbums && (
-                  <LoadMore
-                    label={`Load more (${albums.length - visibleAlbums} remaining)`}
-                    onClick={() => setVisibleAlbums((v) => v + 10)}
-                  />
+      {query && (
+        <>
+          {/* Tabs: Albums first, Fans second */}
+          <div className="ms-tabs nd-dig-tabs" role="tablist">
+            {(["albums", "fans"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => { setTab(t); if (t === "albums") loadDiscogsResults(); }}
+                className={"ms-tab" + (tab === t ? " on" : "")}
+              >
+                {t} {t === "albums" ? albums.length : users.length}
+              </button>
+            ))}
+          </div>
+
+          {/* Albums tab */}
+          {tab === "albums" && (
+            <div className="ms-stack">
+              {albums.length > 0 && (
+                <section className="ms-box">
+                  <h2 className="ms-bar">On NeedleDrop <span className="cta">{albums.length} album{albums.length === 1 ? "" : "s"}</span></h2>
+                  <div className="nd-dig-grid">
+                    {albums.slice(0, visibleAlbums).map((album) => (
+                      <AlbumTile key={album.discogsId} album={album} />
+                    ))}
+                  </div>
+                  {albums.length > visibleAlbums && (
+                    <LoadMore
+                      label={`Show ${Math.min(12, albums.length - visibleAlbums)} more of ${albums.length - visibleAlbums}`}
+                      onClick={() => setVisibleAlbums((v) => v + 12)}
+                    />
+                  )}
+                </section>
+              )}
+
+              <section className="ms-box">
+                <h2 className="ms-bar">Not here yet: from Discogs <span className="cta">opening one adds its page</span></h2>
+                {discogsLoading ? (
+                  <p className="nd-dig-empty">Digging through Discogs…</p>
+                ) : discogsResults.length === 0 ? (
+                  <p className="nd-dig-empty">No Discogs results found.</p>
+                ) : (
+                  <>
+                    {discogsResults.slice(0, discogsVisible).map((album) => (
+                      <AlbumRow key={album.discogsId} album={album} />
+                    ))}
+                    {discogsResults.length > discogsVisible && (
+                      <LoadMore
+                        label={`Show more (${discogsResults.length - discogsVisible} left)`}
+                        onClick={() => setDiscogsVisible((v) => v + 10)}
+                      />
+                    )}
+                  </>
                 )}
-              </div>
+              </section>
             </div>
           )}
 
-          <div>
-            <h2 className="text-xs font-mono uppercase tracking-widest mb-3" style={{ color: C.subtle }}>
-              From Discogs
-            </h2>
-            {discogsLoading ? (
-              <p className="text-xs font-mono" style={{ color: C.subtle }}>Searching Discogs...</p>
-            ) : discogsResults.length === 0 ? (
-              <EmptyState text="No Discogs results found." />
-            ) : (
-              <div className="space-y-2">
-                {discogsResults.slice(0, discogsVisible).map((album) => (
-                  <AlbumRow key={album.discogsId} album={album} />
-                ))}
-                {discogsResults.length > discogsVisible && (
-                  <LoadMore
-                    label={`Load more (${discogsResults.length - discogsVisible} remaining)`}
-                    onClick={() => setDiscogsVisible((v) => v + 10)}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Fans tab */}
-      {tab === "fans" && (
-        <div className="space-y-2">
-          {users.length === 0 ? (
-            <EmptyState text="No fans found." />
-          ) : (
-            <>
-              {users.slice(0, visibleUsers).map((user) => (
-                <div key={user.id} className="flex items-center gap-4 p-4"
-                  style={{ backgroundColor: C.surface, border: `1px solid ${C.border}` }}>
-                  <Link href={`/${user.username}`} className="shrink-0">
-                    {user.avatarUrl ? (
-                      <Image src={user.avatarUrl} alt={user.username} width={48} height={48}
-                        className="object-cover"
-                        style={{ width: 48, height: 48, borderRadius: "50%", border: `1px solid ${C.border}` }}
-                        unoptimized />
-                    ) : (
-                      <div className="flex items-center justify-center text-lg font-bold"
-                        style={{ width: 48, height: 48, borderRadius: "50%", backgroundColor: C.surfaceRaised, color: C.subtle }}>
-                        {user.username[0].toUpperCase()}
+          {/* Fans tab */}
+          {tab === "fans" && (
+            <section className="ms-box">
+              <h2 className="ms-bar">Fans <span className="cta">{users.length} found</span></h2>
+              {users.length === 0 ? (
+                <p className="nd-dig-empty">No fans by that name yet.</p>
+              ) : (
+                <>
+                  {users.slice(0, visibleUsers).map((user) => (
+                    <div key={user.id} className="nd-dig-row">
+                      <Link href={`/${user.username}`} className="shrink-0">
+                        {user.avatarUrl ? (
+                          <Image src={user.avatarUrl} alt={user.username} width={56} height={56}
+                            className="object-cover nd-dig-av" unoptimized />
+                        ) : (
+                          <span className="nd-dig-av">{user.username[0].toUpperCase()}</span>
+                        )}
+                      </Link>
+                      <div className="nd-dig-row-main">
+                        <Link href={`/${user.username}`} className="nd-dig-name">{user.username}</Link>
+                        {user.bio && <p className="nd-dig-sub nd-trunc">{user.bio}</p>}
+                        <p className="nd-dig-sub">{user.collectionCount} records · {user.logCount} logged · {user.followerCount} fans</p>
                       </div>
-                    )}
-                  </Link>
-                  <div className="flex-1 min-w-0">
-                    <Link href={`/${user.username}`} className="font-semibold text-sm hover:underline" style={{ color: C.text }}>
-                      {user.username}
-                    </Link>
-                    {user.bio && <p className="text-xs mt-0.5 truncate" style={{ color: C.muted }}>{user.bio}</p>}
-                    <div className="flex gap-4 mt-1 text-xs font-mono" style={{ color: C.subtle }}>
-                      <span>{user.collectionCount} records</span>
-                      <span>{user.logCount} logged</span>
-                      <span>{user.followerCount} followers</span>
+                      {isLoggedIn && (
+                        <div className="nd-dig-row-acts">
+                          <button
+                            type="button"
+                            onClick={() => handleFollow(user.id)}
+                            disabled={followLoading === user.id}
+                            className={"ms-btn sm" + (followStates[user.id] ? "" : " fill")}
+                          >
+                            {followStates[user.id] ? "Listening" : "Follow"}
+                          </button>
+                          <Link href={`/messages/${user.username}`} className="ms-btn sm">Send a note</Link>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                  {isLoggedIn && (
-                    <div className="flex gap-2 shrink-0">
-                      <button
-                        onClick={() => handleFollow(user.id)}
-                        disabled={followLoading === user.id}
-                        className="px-4 py-2 text-xs font-mono transition-colors duration-100"
-                        style={{
-                          backgroundColor: followStates[user.id] ? C.surfaceRaised : C.accent,
-                          color: followStates[user.id] ? C.muted : C.text,
-                          borderRadius: 4,
-                          border: `1px solid ${followStates[user.id] ? C.border : C.accent}`,
-                          opacity: followLoading === user.id ? 0.4 : 1,
-                        }}
-                      >
-                        {followStates[user.id] ? "FOLLOWING" : "FOLLOW"}
-                      </button>
-                      <a
-                        href={`/messages/${user.username}`}
-                        className="px-4 py-2 text-xs font-mono transition-colors duration-100"
-                        style={{ backgroundColor: C.surfaceRaised, color: C.muted, borderRadius: 4, border: `1px solid ${C.border}` }}
-                        onMouseEnter={(e) => (e.currentTarget.style.color = C.text)}
-                        onMouseLeave={(e) => (e.currentTarget.style.color = C.muted)}
-                      >
-                        MESSAGE
-                      </a>
-                    </div>
+                  ))}
+                  {users.length > visibleUsers && (
+                    <LoadMore
+                      label={`Show more fans (${users.length - visibleUsers} left)`}
+                      onClick={() => setVisibleUsers((v) => v + 10)}
+                    />
                   )}
-                </div>
-              ))}
-              {users.length > visibleUsers && (
-                <LoadMore
-                  label={`Load more fans (${users.length - visibleUsers} remaining)`}
-                  onClick={() => setVisibleUsers((v) => v + 10)}
-                />
+                </>
               )}
-            </>
+            </section>
           )}
-        </div>
-      )}
-
-      {/* Recent Digs — only shown when there is history */}
-      {recentDigs.length > 0 && (
-        <div style={{ marginTop: 48 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-            <span style={{ fontSize: 10, fontFamily: "var(--font-nd-mono)", textTransform: "uppercase", letterSpacing: "0.1em", color: C.subtle }}>
-              Recent Digs
-            </span>
-            <button
-              onClick={clearAllDigs}
-              style={{
-                fontSize: 10, fontFamily: "var(--font-nd-mono)", background: "none", border: "none",
-                cursor: "pointer", color: C.subtle, padding: 0, transition: "color 100ms",
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = C.muted)}
-              onMouseLeave={(e) => (e.currentTarget.style.color = C.subtle)}
-            >
-              Clear all
-            </button>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            {recentDigs.map((term) => (
-              <div
-                key={term}
-                style={{
-                  display: "flex", alignItems: "center", gap: 10,
-                  backgroundColor: C.surface, border: `1px solid ${C.border}`,
-                  padding: "8px 12px", transition: "background 100ms",
-                }}
-                onMouseEnter={(e) => ((e.currentTarget as HTMLDivElement).style.backgroundColor = C.surfaceRaised)}
-                onMouseLeave={(e) => ((e.currentTarget as HTMLDivElement).style.backgroundColor = C.surface)}
-              >
-                {/* Clickable area: re-run the search */}
-                <button
-                  onClick={() => redig(term)}
-                  style={{
-                    flex: 1, display: "flex", alignItems: "center", gap: 8,
-                    background: "none", border: "none", cursor: "pointer",
-                    textAlign: "left", padding: 0,
-                  }}
-                >
-                  <span style={{ fontSize: 12, color: C.subtle, flexShrink: 0 }}>⚲</span>
-                  <span style={{ fontSize: 13, color: C.muted, fontFamily: "var(--font-nd-mono)" }}>{term}</span>
-                </button>
-
-                {/* Remove individual dig */}
-                <button
-                  onClick={() => removeDig(term)}
-                  style={{
-                    background: "none", border: "none", cursor: "pointer",
-                    color: C.subtle, fontSize: 16, lineHeight: 1, padding: "0 2px",
-                    transition: "color 100ms", flexShrink: 0,
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = C.muted)}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = C.subtle)}
-                  aria-label={`Remove "${term}" from recent digs`}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        </>
       )}
     </div>
   );
 }
 
-function AlbumRow({ album, showStats, noLink }: { album: AlbumResult; showStats?: boolean; noLink?: boolean }) {
-  const meta = (
-    <div className="text-xs font-mono truncate" style={{ color: "var(--skin-muted)" }}>
-      {album.artistMbid ? (
-        <Link href={`/artist/${album.artistMbid}`} className="hover:underline">{album.artist}</Link>
-      ) : (
-        album.artist
-      )}
-      {album.releaseYear ? ` · ${album.releaseYear}` : ""}
-      {album.label ? ` · ${album.label}` : ""}
-    </div>
-  );
-
-  const stats = showStats && (
-    <div className="flex gap-3 mt-0.5 text-xs font-mono" style={{ color: "var(--skin-subtle)" }}>
-      {album.logCount !== undefined && <span>{album.logCount} logged</span>}
-      {album.collectionCount !== undefined && <span>{album.collectionCount} collected</span>}
-    </div>
-  );
-
-  const cover = album.coverUrl ? (
-    <Image src={album.coverUrl} alt={album.title} width={48} height={48}
-      className="object-cover shrink-0" style={{ width: 48, height: 48, borderRadius: 4 }} unoptimized />
-  ) : (
-    <div className="shrink-0 flex items-center justify-center text-xs"
-      style={{ width: 48, height: 48, backgroundColor: "var(--skin-surface-raised)", borderRadius: 4, color: "var(--skin-subtle)" }}>
-      No art
-    </div>
-  );
-
-  if (noLink) {
-    return (
-      <div className="flex items-center gap-4 p-3"
-        style={{ backgroundColor: "var(--skin-surface)", border: `1px solid ${C.border}` }}>
-        {cover}
-        <div className="flex-1 min-w-0">
-          <div className="font-semibold text-sm truncate" style={{ color: "var(--skin-text)" }}>{album.title}</div>
-          {meta}
-          {stats}
-        </div>
-      </div>
-    );
-  }
+function AlbumTile({ album }: { album: AlbumResult }) {
+  const href = `/album/${encodeURIComponent(album.discogsId)}`;
   return (
-    <div
-      className="flex items-center gap-4 p-3 transition-colors duration-100"
-      style={{ backgroundColor: "var(--skin-surface)", border: `1px solid ${C.border}` }}
-      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--skin-surface-raised)")}
-      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "var(--skin-surface)")}>
-      <Link href={`/album/${encodeURIComponent(album.discogsId)}`} className="shrink-0">{cover}</Link>
-      <div className="flex-1 min-w-0">
-        <Link href={`/album/${encodeURIComponent(album.discogsId)}`} className="font-semibold text-sm truncate block hover:underline" style={{ color: "var(--skin-text)" }}>{album.title}</Link>
-        {meta}
-        {stats}
+    <div className="nd-dig-tile">
+      <Link href={href} className="nd-dig-cover" aria-label={`${album.title} by ${album.artist}`}>
+        {album.coverUrl ? (
+          <Image src={album.coverUrl} alt="" fill sizes="(max-width: 760px) 45vw, 180px" className="object-cover" unoptimized />
+        ) : (
+          <span className="nd-dig-noart">{album.title}</span>
+        )}
+      </Link>
+      <Link href={href} className="nd-dig-title">{album.title}</Link>
+      <span className="nd-dig-sub nd-trunc">
+        {album.artistMbid ? <Link href={`/artist/${album.artistMbid}`}>{album.artist}</Link> : album.artist}
+        {album.releaseYear ? ` · ${album.releaseYear}` : ""}
+      </span>
+      <span className="nd-dig-sub">{album.collectionCount ?? 0} own it · {album.logCount ?? 0} {album.logCount === 1 ? "spin" : "spins"}</span>
+    </div>
+  );
+}
+
+function AlbumRow({ album }: { album: AlbumResult }) {
+  const href = `/album/${encodeURIComponent(album.discogsId)}`;
+  return (
+    <div className="nd-dig-row">
+      <Link href={href} className="shrink-0" aria-label={`${album.title} by ${album.artist}`}>
+        {album.coverUrl ? (
+          <Image src={album.coverUrl} alt="" width={56} height={56} className="object-cover nd-dig-thumb" unoptimized />
+        ) : (
+          <span className="nd-dig-thumb" />
+        )}
+      </Link>
+      <div className="nd-dig-row-main">
+        <Link href={href} className="nd-dig-name">{album.title}</Link>
+        <p className="nd-dig-sub nd-trunc">
+          {album.artist}
+          {album.releaseYear ? ` · ${album.releaseYear}` : ""}
+          {album.label ? ` · ${album.label}` : ""}
+        </p>
       </div>
+      <Link href={href} className="ms-btn sm">Open</Link>
     </div>
   );
 }
 
 function LoadMore({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button
-      onClick={onClick}
-      className="w-full py-2 text-xs font-mono transition-colors duration-100"
-      style={{ backgroundColor: C.surface, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 4 }}
-      onMouseEnter={(e) => (e.currentTarget.style.color = "var(--skin-text)")}
-      onMouseLeave={(e) => (e.currentTarget.style.color = C.muted)}>
-      {label}
-    </button>
-  );
-}
-
-function EmptyState({ text }: { text: string }) {
-  return (
-    <div className="p-8 text-center text-sm font-mono"
-      style={{ border: `1px dashed ${C.border}`, color: C.subtle }}>
-      {text}
+    <div className="nd-dig-more">
+      <button type="button" onClick={onClick} className="ms-btn">{label}</button>
     </div>
   );
 }

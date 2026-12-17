@@ -80,7 +80,7 @@ export default async function Search({ searchParams }: Props) {
   }));
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-10">
+    <div className="ms-page">
         <SearchPage
           query={q ?? ""}
           initialTab={((tab === "fans" ? "fans" : "albums") as "fans" | "albums")}
