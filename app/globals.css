@@ -13,9 +13,9 @@
   --foreground: #171717;
 
   /* Skin tokens — default: Analog Orange (neo-brutalist light) */
-  --skin-bg:             #F4F1EA;
+  --skin-bg:             #FFFFFF;
   --skin-surface:        #ffffff;
-  --skin-surface-raised: #F0EDE5;
+  --skin-surface-raised: #F1F2F4;
   --skin-border:         #000000;
   --skin-text:           #0D0D0D;
   --skin-muted:          #4A4742;
@@ -27,8 +27,8 @@
   --skin-hot-ink:        #ffffff;
   --skin-accent-ink:     #ffffff;
   --skin-card:           #ffffff;
-  --skin-sunk:           #EDE9E0;
-  --skin-line:           #DDD9D0;
+  --skin-sunk:           #F1F2F4;
+  --skin-line:           #E3E5E8;
   --skin-shadow-soft:    rgba(0,0,0,1);
   --skin-star:           #f3a712;
   --skin-live:           #16a34a;
@@ -929,3 +929,9 @@ a.zp-rt:hover, a.zp-tile:hover .zp-rt { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   .zp-btn:active, .zp-sw:active, .zp-fmts button:active { transform: none; }
 }
+
+/* The site nav and page around a profile follow the profile's skin */
+body:has(.zp-root[data-skin="night"]) { background: #17191D; }
+body:has(.zp-root[data-skin="night"]) .ms-nav { background: #17191D; border-bottom-color: #F2F2F2; --skin-text: #F2F2F2; --skin-muted: #B4BAC4; --skin-border: #F2F2F2; --skin-surface: #202329; --skin-bg: #17191D; color: #F2F2F2; }
+body:has(.zp-root[data-skin="sale"]) { background: #FFE14D; }
+body:has(.zp-root[data-skin="sale"]) .ms-nav { background: #FFE14D; --skin-bg: #FFE14D; }
