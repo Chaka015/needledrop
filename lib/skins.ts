@@ -48,9 +48,9 @@ export function parseSkinId(skinId: string | null | undefined): { accent: string
 // Light-mode base shared by all 6 MS accent themes
 function msLight(accent: string, accentHover: string, hot: string): SkinTokens {
   return {
-    bg:           "#F4F1EA",
+    bg:           "#FFFFFF",
     surface:      "#ffffff",
-    surfaceRaised:"#F0EDE5",
+    surfaceRaised:"#F1F2F4",
     border:       "#000000",
     text:         "#0D0D0D",
     muted:        "#4A4742",
@@ -61,8 +61,8 @@ function msLight(accent: string, accentHover: string, hot: string): SkinTokens {
     hotInk:       "#ffffff",
     accentInk:    "#ffffff",
     card:         "#ffffff",
-    sunk:         "#EDE9E0",
-    line:         "#DDD9D0",
+    sunk:         "#F1F2F4",
+    line:         "#E3E5E8",
     shadowSoft:   "rgba(0,0,0,1)",
     star:         "#f3a712",
     live:         "#16a34a",
