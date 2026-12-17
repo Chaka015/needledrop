@@ -1,48 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { discogsConfigured, discogsFetch, type DiscogsSearchResult } from "@/lib/discogs";
-import { safeCoverUrl } from "@/lib/albumWrites";
-
-interface Candidate {
-  releaseId: string;
-  masterId: string | null;
-  title: string;
-  artist: string;
-  releaseYear: number | null;
-  coverUrl: string | null;
-  label: string | null;
-  catalogNumber: string | null;
-  format: string | null;
-}
-
-class DiscogsError extends Error {}
-
-async function searchDiscogs(barcode: string): Promise<DiscogsSearchResult[]> {
-  const res = await discogsFetch(
-    `/database/search?barcode=${encodeURIComponent(barcode)}&type=release&per_page=25`
-  );
-  if (!res.ok) throw new DiscogsError(`Discogs API error (${res.status})`);
-  const data = await res.json();
-  return Array.isArray(data.results) ? data.results : [];
-}
-
-function toCandidate(item: DiscogsSearchResult): Candidate {
-  const fullTitle: string = item.title ?? "";
-  const [artistPart, ...titleParts] = fullTitle.split(" - ");
-  const masterId = item.master_id ? String(item.master_id) : null;
-  return {
-    releaseId: String(item.id),
-    masterId: masterId && masterId !== "0" ? masterId : null,
-    title: titleParts.length ? titleParts.join(" - ") : fullTitle,
-    artist: artistPart || fullTitle,
-    releaseYear: item.year ? parseInt(item.year) || null : null,
-    coverUrl: safeCoverUrl(item.cover_image) ?? safeCoverUrl(item.thumb),
-    label: item.label?.[0] ?? null,
-    catalogNumber: item.catno && item.catno !== "none" ? item.catno : null,
-    format: item.format?.[0] ?? null,
-  };
-}
+import { discogsConfigured } from "@/lib/discogs";
+import { lookupBarcode, type BarcodeCandidate } from "@/lib/barcodes";
 
 export async function GET(req: Request) {
   const { userId: clerkId } = await auth();
@@ -61,45 +21,47 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Missing barcode" }, { status: 400 });
   }
 
-  if (!discogsConfigured()) {
-    return NextResponse.json({ owned: null, candidates: [], error: "Missing Discogs token" }, { status: 502 });
-  }
-
-  let results: DiscogsSearchResult[];
+  // Answered from our own BarcodeLookup table after the first scan of a record,
+  // so a repeat scan never waits on Discogs (and works even if Discogs is down).
+  let all: BarcodeCandidate[];
   try {
-    results = await searchDiscogs(code);
-    if (results.length === 0) {
-      // UPC-A ↔ EAN-13: same code, Discogs may have stored either form
-      if (code.length === 12) results = await searchDiscogs(`0${code}`);
-      else if (code.length === 13 && code.startsWith("0")) results = await searchDiscogs(code.slice(1));
-    }
+    all = (await lookupBarcode(code)).candidates;
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Discogs lookup failed";
+    const message = !discogsConfigured()
+      ? "Missing Discogs token"
+      : err instanceof Error ? err.message : "Discogs lookup failed";
     return NextResponse.json({ owned: null, candidates: [], error: message }, { status: 502 });
   }
 
-  const all = results.map(toCandidate);
-
-  // Album.discogsId holds a release ID (Discogs import) or a master ID (added via dig),
-  // so check the fan's collection against both.
-  const ids = new Set<string>();
-  for (const c of all) {
-    ids.add(c.releaseId);
-    if (c.masterId) ids.add(c.masterId);
-  }
+  // Is it on the fan's shelf? Match the record (master), the exact pressing,
+  // or an older album whose slug is either ID.
+  const releaseIds = [...new Set(all.map((c) => c.releaseId))];
+  const masterIds = [...new Set(all.map((c) => c.masterId).filter((m): m is string => !!m))];
 
   let owned = null;
-  if (ids.size > 0) {
+  if (releaseIds.length > 0) {
     const entries = await prisma.collection.findMany({
-      where: { userId: user.id, album: { discogsId: { in: [...ids] } } },
+      where: {
+        userId: user.id,
+        OR: [
+          { pressingId: { in: releaseIds } },
+          { album: { discogsMasterId: { in: masterIds } } },
+          { album: { discogsReleaseId: { in: releaseIds } } },
+          { album: { discogsId: { in: [...masterIds, ...releaseIds] } } },
+        ],
+      },
       include: { album: true },
     });
     if (entries.length > 0) {
       // Prefer the best-ranked Discogs match among owned albums
-      const byDiscogsId = new Map(entries.map((e) => [e.album.discogsId, e.album]));
+      const matches = (c: BarcodeCandidate, e: (typeof entries)[number]) =>
+        e.pressingId === c.releaseId ||
+        (c.masterId !== null && (e.album.discogsMasterId === c.masterId || e.album.discogsId === c.masterId)) ||
+        e.album.discogsReleaseId === c.releaseId ||
+        e.album.discogsId === c.releaseId;
       let match = null;
       for (const c of all) {
-        match = byDiscogsId.get(c.releaseId) ?? (c.masterId ? byDiscogsId.get(c.masterId) : undefined) ?? null;
+        match = entries.find((e) => matches(c, e))?.album ?? null;
         if (match) break;
       }
       const a = match ?? entries[0].album;
@@ -117,7 +79,7 @@ export async function GET(req: Request) {
   }
 
   const seenMasters = new Set<string>();
-  const candidates: Candidate[] = [];
+  const candidates: BarcodeCandidate[] = [];
   for (const c of all) {
     if (c.masterId) {
       if (seenMasters.has(c.masterId)) continue;
