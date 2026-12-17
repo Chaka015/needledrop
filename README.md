@@ -39,6 +39,19 @@ Before running `npx prisma migrate dev`, Prisma Studio or any script in `scripts
 
 The app also pauses its background checks (Spotify now playing, message threads) while a tab is hidden or nobody has touched it for 10 minutes. See `lib/useVisiblePolling.ts`.
 
+## Running the tests
+
+The tests cover the logging paths (barcode scan, Now Spinning, Discogs import, album merging, running times). They delete data, so they only run against a local throwaway Postgres, never Neon (they refuse to start otherwise). Outside APIs are stubbed.
+
+```bash
+docker run -d --name nd-test -e POSTGRES_PASSWORD=test -p 5433:5432 postgres:16
+export DATABASE_URL=postgresql://postgres:test@localhost:5433/postgres DIRECT_URL=$DATABASE_URL
+npx prisma migrate deploy
+npm test
+```
+
+GitHub runs the same tests on every pull request.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

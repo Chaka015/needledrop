@@ -98,6 +98,7 @@ export default function NowSpinningModal({ onClose, onSuccess, startInScanMode =
   const [fansExpanded, setFansExpanded] = useState(false);
   const [selectedAlbum, setSelectedAlbum] = useState<Album | null>(null);
   const [selectedSource, setSelectedSource] = useState<"physical" | "streaming">("physical");
+  const [selectedFormat, setSelectedFormat] = useState<string | null>(null);
   const [scanning, setScanning] = useState(startInScanMode);
   const [scanPhase, setScanPhase] = useState<ScanPhase>("camera");
   const [scanResults, setScanResults] = useState<ScanCandidate[]>([]);
@@ -164,8 +165,9 @@ export default function NowSpinningModal({ onClose, onSuccess, startInScanMode =
 
   // Opens LogListenModal only. /api/logs/add creates the log and sets Now Spinning on submit,
   // so closing the form without submitting leaves both untouched.
-  function handlePhysicalSpin(album: Album) {
+  function handlePhysicalSpin(album: Album, format: string | null = null) {
     setSelectedSource("physical");
+    setSelectedFormat(format);
     setSelectedAlbum(album);
   }
 
@@ -232,7 +234,7 @@ export default function NowSpinningModal({ onClose, onSuccess, startInScanMode =
       const res = await fetch(`/api/scan/barcode?code=${encodeURIComponent(code)}`);
       const data = await res.json();
       if (data.owned) {
-        handlePhysicalSpin(data.owned as Album);
+        handlePhysicalSpin(data.owned as Album, data.candidates?.[0]?.format ?? null);
         return;
       }
       if (!res.ok) { setScanPhase("error"); return; }
@@ -250,8 +252,10 @@ export default function NowSpinningModal({ onClose, onSuccess, startInScanMode =
     setAddingReleaseId(c.releaseId);
     try {
       const albumPayload = {
-        // Match albums added via dig (master ID)
+        // One album per record: the master when Discogs has one; the pressing goes on the shelf
         discogsId: c.masterId ?? c.releaseId,
+        discogsMasterId: c.masterId,
+        discogsReleaseId: c.releaseId,
         title: c.title,
         artist: c.artist,
         releaseYear: c.releaseYear,
@@ -287,7 +291,7 @@ export default function NowSpinningModal({ onClose, onSuccess, startInScanMode =
             : [{ id: data.entry?.id ?? album.id, album }, ...prev]
         );
       }
-      handlePhysicalSpin(album);
+      handlePhysicalSpin(album, c.format);
     } catch {
       setScanPhase("error");
     } finally {
@@ -320,6 +324,7 @@ export default function NowSpinningModal({ onClose, onSuccess, startInScanMode =
           genre: selectedAlbum.genre,
         }}
         source={selectedSource}
+        defaultFormat={selectedFormat}
         onClose={onClose}
         onSuccess={onSuccess}
       />

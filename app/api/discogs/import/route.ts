@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { discogsConfigured, discogsFetch } from "@/lib/discogs";
-import { cleanDiscogsName, fillEmptyFields, safeCoverUrl } from "@/lib/albumWrites";
+import { cleanDiscogsName, fillEmptyFields, safeCoverUrl, sameRecord, upsertSharedAlbum } from "@/lib/albumWrites";
 
 // Each request imports a few pages and tells the client where to carry on,
 // so a big collection never runs into the function time limit.
@@ -45,8 +45,14 @@ function toAlbum(item: DiscogsCollectionItem) {
   const info = item.basic_information;
   const genres = [...new Set([...(info.genres ?? []), ...(info.styles ?? [])])].slice(0, 20);
   const cover = info.cover_image && !info.cover_image.includes("spacer.gif") ? info.cover_image : info.thumb;
+  const releaseId = String(info.id);
+  const masterId = info.master_id && info.master_id > 0 ? String(info.master_id) : null;
   return {
-    discogsId: String(info.id),
+    // One album per record: keyed by the master; the pressing goes on the shelf
+    discogsId: masterId ?? releaseId,
+    discogsMasterId: masterId,
+    discogsReleaseId: masterId ? null : releaseId,
+    pressingId: releaseId,
     title: (info.title ?? "Unknown Album").slice(0, 300),
     artist: artistName(info.artists),
     releaseYear: info.year && info.year > 0 ? info.year : null,
@@ -113,39 +119,80 @@ export async function POST(req: Request) {
     totalItems = data.pagination?.items ?? totalItems;
     const items: DiscogsCollectionItem[] = Array.isArray(data.releases) ? data.releases : [];
 
-    // One row per release on this page (two copies of one pressing count once for now).
-    const byId = new Map<string, ReturnType<typeof toAlbum>>();
+    // One album per record on this page; the first pressing seen goes on the shelf.
+    const byKey = new Map<string, ReturnType<typeof toAlbum>>();
     for (const item of items) {
       if (item?.basic_information?.id) {
         const album = toAlbum(item);
-        byId.set(album.discogsId, album);
+        if (!byKey.has(album.discogsId)) byKey.set(album.discogsId, album);
       }
     }
-    const ids = [...byId.keys()];
+    const rows = [...byKey.values()];
 
-    if (ids.length > 0) {
-      // Albums: one lookup, create what's missing, fill only empty fields on the rest.
-      const existing = await prisma.album.findMany({ where: { discogsId: { in: ids } } });
-      const existingIds = new Set(existing.map((a) => a.discogsId));
-      const missing = ids.filter((id) => !existingIds.has(id)).map((id) => byId.get(id)!);
-      if (missing.length > 0) {
-        await prisma.album.createMany({ data: missing, skipDuplicates: true });
+    if (rows.length > 0) {
+      // Find what we already have, by the identity columns and by older slugs
+      // (albums saved by release ID before one-album-per-record).
+      const masterIds = rows.map((r) => r.discogsMasterId).filter((m): m is string => !!m);
+      const releaseIds = rows.map((r) => r.pressingId);
+      const known = await prisma.album.findMany({
+        where: {
+          OR: [
+            { discogsMasterId: { in: masterIds } },
+            { discogsReleaseId: { in: releaseIds } },
+            { discogsId: { in: [...masterIds, ...releaseIds] } },
+          ],
+        },
+      });
+      const findKnown = (r: (typeof rows)[number]) =>
+        known.find((a) => r.discogsMasterId && a.discogsMasterId === r.discogsMasterId) ??
+        known.find((a) => a.discogsReleaseId === r.pressingId) ??
+        known.find((a) => a.discogsId === r.discogsId && sameRecord(a, r)) ??
+        known.find((a) => a.discogsId === r.pressingId && sameRecord(a, r));
+
+      const albumIdFor = new Map<string, string>(); // row key -> album id
+      const missing: typeof rows = [];
+      const fills: { id: string; data: ReturnType<typeof fillEmptyFields> }[] = [];
+      for (const r of rows) {
+        const hit = findKnown(r);
+        if (!hit) { missing.push(r); continue; }
+        albumIdFor.set(r.discogsId, hit.id);
+        const data = fillEmptyFields(hit, r);
+        if (Object.keys(data).length > 0) fills.push({ id: hit.id, data });
       }
-      const fills = existing
-        .map((a) => ({ id: a.id, data: fillEmptyFields(a, byId.get(a.discogsId)!) }))
-        .filter((f) => Object.keys(f.data).length > 0);
+
+      if (missing.length > 0) {
+        await prisma.album.createMany({
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          data: missing.map(({ pressingId, ...album }) => album),
+          skipDuplicates: true,
+        });
+        const created = await prisma.album.findMany({
+          where: { discogsId: { in: missing.map((r) => r.discogsId) } },
+          select: { id: true, discogsId: true, discogsMasterId: true, discogsReleaseId: true },
+        });
+        for (const r of missing) {
+          // Only the row we just made (same IDs), never a different record that owns the slug
+          const a = created.find((c) => c.discogsId === r.discogsId &&
+            (r.discogsMasterId ? c.discogsMasterId === r.discogsMasterId : c.discogsReleaseId === r.discogsReleaseId));
+          if (a) albumIdFor.set(r.discogsId, a.id);
+        }
+        // A slug held by a different record (rare): save those one at a time
+        for (const r of missing.filter((m) => !albumIdFor.has(m.discogsId))) {
+          const album = await upsertSharedAlbum({ ...r, mbid: null, mbReleaseGroupId: null, mbReleaseId: null });
+          albumIdFor.set(r.discogsId, album.id);
+        }
+      }
       if (fills.length > 0) {
         await prisma.$transaction(fills.map((f) => prisma.album.update({ where: { id: f.id }, data: f.data })));
       }
 
-      // Shelf: one lookup for album ids, one insert.
-      const albums = await prisma.album.findMany({ where: { discogsId: { in: ids } }, select: { id: true } });
-      const created = await prisma.collection.createMany({
-        data: albums.map((a) => ({ userId: user.id, albumId: a.id })),
-        skipDuplicates: true,
-      });
-      imported += created.count;
-      skipped += albums.length - created.count;
+      // Shelf: one insert, remembering the exact pressing.
+      const shelf = rows
+        .filter((r) => albumIdFor.has(r.discogsId))
+        .map((r) => ({ userId: user.id, albumId: albumIdFor.get(r.discogsId)!, pressingId: r.pressingId }));
+      const added = await prisma.collection.createMany({ data: shelf, skipDuplicates: true });
+      imported += added.count;
+      skipped += shelf.length - added.count;
     }
 
     page++;

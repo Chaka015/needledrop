@@ -57,6 +57,8 @@ export default function AddModal({ trigger }: AddModalProps) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         discogsId: result.discogsId,
+        // Dig searches Discogs masters: one album per record
+        discogsMasterId: result.discogsId,
         title: result.albumTitle,
         artist: result.artist,
         releaseYear: result.releaseYear,

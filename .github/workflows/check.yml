@@ -1,6 +1,8 @@
 # Runs on every pull request (and on pushes to main) before Vercel's deploy
-# matters: type check, lint, and a full production build. No secrets needed;
-# the build only needs a database URL to exist, not to connect.
+# matters: type check, lint, the logging tests, and a full production build.
+# No secrets needed: the tests use a throwaway Postgres built from the
+# migrations (which also proves a fresh database builds), and outside APIs
+# (Discogs, MusicBrainz) are stubbed.
 name: Check
 
 on:
@@ -11,6 +13,16 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
@@ -27,5 +39,9 @@ jobs:
         run: npx tsc --noEmit
       - name: Lint
         run: npm run lint
+      - name: Build the database from migrations
+        run: npx prisma migrate deploy
+      - name: Tests
+        run: npm test
       - name: Build
         run: npm run build

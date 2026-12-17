@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { albumDurationMs } from "@/lib/duration";
 
 export async function POST(req: Request) {
   const { userId: clerkId } = await auth();
@@ -15,10 +16,13 @@ export async function POST(req: Request) {
   const logSource = source === "streaming" ? "streaming" : "physical";
 
   // Only real albums can be Now Spinning.
-  if (albumId) {
-    const album = await prisma.album.findUnique({ where: { id: albumId }, select: { id: true } });
-    if (!album) return NextResponse.json({ error: "Album not found" }, { status: 404 });
-  }
+  const album = albumId
+    ? await prisma.album.findUnique({
+        where: { id: albumId },
+        select: { id: true, durationMs: true, mbid: true, title: true, artist: true },
+      })
+    : null;
+  if (albumId && !album) return NextResponse.json({ error: "Album not found" }, { status: 404 });
 
   const user = await prisma.user.update({
     where: { clerkId },
@@ -30,14 +34,16 @@ export async function POST(req: Request) {
     select: { id: true },
   });
 
-  if (albumId) {
+  if (album) {
     await prisma.listeningLog.create({
       data: {
         userId: user.id,
-        albumId,
+        albumId: album.id,
         source: logSource,
         format: logSource === "physical" ? format : null,
         playedAt: new Date(),
+        // Without a running time these spins added nothing to time listened
+        durationMs: BigInt(await albumDurationMs(album)),
       },
     });
   }

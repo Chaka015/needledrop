@@ -31,19 +31,29 @@ interface LogListenModalProps {
   onClose: () => void;
   onSuccess: () => void;
   source?: "physical" | "streaming";
+  /** Pre-pick the format (a scanned barcode tells us Vinyl, CD or Cassette). */
+  defaultFormat?: string | null;
 }
 
 const FORMATS = ["Vinyl", "CD", "Cassette", "Other"];
 
-export default function LogListenModal({ album, onClose, onSuccess, source = "physical" }: LogListenModalProps) {
+export default function LogListenModal({ album, onClose, onSuccess, source = "physical", defaultFormat = null }: LogListenModalProps) {
   const [rating, setRating] = useState<number | null>(null);
   const [review, setReview] = useState("");
-  const [format, setFormat] = useState("");
+  const [format, setFormat] = useState(
+    defaultFormat && FORMATS.includes(defaultFormat) ? defaultFormat : ""
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    void logIt(false);
+  }
+
+  // quick = "Just spun it": log the spin now, no rating or review
+  async function logIt(quick: boolean) {
+    if (loading) return;
     setLoading(true);
     setError("");
 
@@ -59,8 +69,8 @@ export default function LogListenModal({ album, onClose, onSuccess, source = "ph
           coverUrl: album.coverUrl,
           label: album.label,
           genre: album.genre,
-          rating,
-          review: review || null,
+          rating: quick ? null : rating,
+          review: quick ? null : (review || null),
           format: source === "streaming" ? null : (format || null),
           source,
         }),
@@ -100,6 +110,14 @@ export default function LogListenModal({ album, onClose, onSuccess, source = "ph
           </div>
           <button onClick={onClose} className="ml-auto text-xl leading-none" style={{ color: C.subtle }}>×</button>
         </div>
+
+        <button type="button" onClick={() => logIt(true)} disabled={loading}
+          className="ms-btn fill w-full mb-2 disabled:opacity-40 disabled:cursor-not-allowed">
+          {loading ? "Logging..." : "Just spun it"}
+        </button>
+        <p className="text-xs font-mono text-center mb-5" style={{ color: C.subtle }}>
+          Logs it now{format && source !== "streaming" ? ` on ${format.toLowerCase()}` : ""}. Or rate it and write it up below.
+        </p>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
