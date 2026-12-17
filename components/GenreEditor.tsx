@@ -43,13 +43,13 @@ export default function GenreEditor({ albumId, initialGenres }: Props) {
 
   return (
     <div style={{ marginTop: 16 }}>
-      <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: C.subtle, marginBottom: 6 }}>
+      <div className="ms-label" style={{ marginBottom: 8 }}>
         Genres
       </div>
       {initialGenres.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
           {initialGenres.map((g) => (
-            <span key={g} style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.08em", color: C.muted, border: `1px solid ${C.border}`, padding: "2px 8px", borderRadius: 2 }}>
+            <span key={g} className="nd-tag">
               {g}
             </span>
           ))}
@@ -61,41 +61,20 @@ export default function GenreEditor({ albumId, initialGenres }: Props) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={initialGenres.length === 0 ? "Genres from MusicBrainz" : "Comma-separated genres"}
-          style={{
-            flex: 1,
-            background: C.surface,
-            border: `1px solid ${C.border}`,
-            color: C.text,
-            padding: "6px 10px",
-            fontSize: 12,
-            fontFamily: "var(--font-nd-mono)",
-            borderRadius: 0,
-            outline: "none",
-          }}
-          onFocus={(e) => (e.target.style.borderColor = C.accent)}
-          onBlur={(e) => (e.target.style.borderColor = C.border)}
+          aria-label="Genres"
+          className="nd-input"
+          style={{ flex: 1 }}
         />
         <button
+          type="button"
           onClick={handleSave}
           disabled={saving}
-          style={{
-            background: saved ? "var(--skin-success, #5E9E6E)" : C.accent,
-            color: "#fff",
-            border: "none",
-            padding: "6px 14px",
-            fontSize: 12,
-            fontFamily: "var(--font-nd-mono)",
-            cursor: saving ? "not-allowed" : "pointer",
-            borderRadius: 4,
-            opacity: saving ? 0.6 : 1,
-            transition: "background 100ms",
-            whiteSpace: "nowrap",
-          }}
+          className="ms-btn"
         >
           {saved ? "✓ Saved" : saving ? "Saving…" : "Save"}
         </button>
       </div>
-      <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, color: C.subtle, marginTop: 4 }}>
+      <div style={{ fontSize: 12, color: C.subtle, marginTop: 6 }}>
         {error || "Comma-separated · saved to analytics"}
       </div>
     </div>

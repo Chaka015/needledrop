@@ -524,8 +524,8 @@ export default async function AlbumPage({ params, searchParams }: Props) {
         <div className="ms-album-hero">
           <div>
             <CoverArt src={album.coverUrl} fallback={album.coverCopyUrl} alt={album.title} size={280}
-              style={{ width: "100%", borderRadius: 4, border: `2px solid ${C.border}`, display: "block" }} />
-            <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+              style={{ width: "100%", height: "auto", aspectRatio: "1", objectFit: "cover", border: `3px solid ${C.border}`, boxShadow: `4px 4px 0 ${C.border}`, display: "block" }} />
+            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
               {currentUser ? (
                 <AlbumActions
                   albumId={album.id}
@@ -563,7 +563,7 @@ export default async function AlbumPage({ params, searchParams }: Props) {
             {avgRating !== null && (
               <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0 4px", flexWrap: "wrap" }}>
                 <MiniStars value={avgRating} />
-                <span style={{ fontFamily: "var(--font-nd-serif)", fontSize: 22, fontWeight: 600, color: C.text }}>{avgRating.toFixed(1)}</span>
+                <span style={{ fontFamily: "var(--font-nd-serif)", fontSize: 26, color: C.text }}>{avgRating.toFixed(1)}</span>
                 <span className="ms-time">from {fmtK(logsWithRating.length)} listens</span>
               </div>
             )}

@@ -1059,3 +1059,42 @@ a.nd-feed-title:hover { color: var(--skin-hot); }
 }
 .nd-land-h1 { line-height: 1.16; letter-spacing: .005em; }
 .nd-land-h1 em { font-style: normal; background: var(--skin-hot); color: var(--skin-hot-ink); padding: 0 .1em; }
+
+/* Album page */
+.ms-album-hero { grid-template-columns: 380px minmax(0, 1fr); gap: 40px; margin-bottom: 40px; }
+.ms-album-title { font: 400 64px/1 var(--font-nd-serif); letter-spacing: .005em; margin: 10px 0 6px; overflow-wrap: anywhere; }
+.ms-album-artist { font: 400 24px/1.2 var(--nd-heavy); color: var(--skin-hot); }
+a.ms-album-artist:hover { text-decoration: underline; }
+.ms-back { font: 400 11px var(--nd-heavy); letter-spacing: .04em; color: var(--skin-muted); }
+.nd-album-actions { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
+.ms-btn.nd-big { min-height: 48px; padding: 0 18px; font-size: 13px; }
+.ms-btn.nd-big.fill { flex: 1 1 100%; }
+.ms-btn.on { background: var(--skin-sunk); }
+.ms-stat-strip { gap: 0; border: 3px solid var(--skin-border); box-shadow: 4px 4px 0 var(--skin-shadow-soft); background: var(--skin-surface); }
+.ms-stat { border: 0; border-right: 2px solid var(--skin-border); box-shadow: none; padding: 14px 16px; }
+.ms-stat:last-child { border-right: 0; }
+.ms-stat .n { font: 400 40px/1 var(--font-nd-serif); }
+.ms-stat .k { font: 400 11px var(--nd-heavy); letter-spacing: .04em; color: var(--skin-muted); margin-top: 6px; }
+.ms-hist i { background: var(--skin-hot); opacity: 1 !important; border-radius: 0; }
+.nd-tag { display: inline-block; padding: 2px 10px; border: 2px solid var(--skin-border); background: var(--skin-sticker); color: #111111; font: 400 11px var(--nd-heavy); text-transform: uppercase; }
+.nd-input {
+  min-height: 40px; padding: 0 12px; border: 2px solid var(--skin-border); border-radius: 0;
+  background: var(--skin-surface); color: var(--skin-text); font: 15px var(--font-nd-sans);
+}
+.nd-input:focus { outline: 3px solid var(--skin-hot); outline-offset: 0; }
+.nd-box-tabs { margin: 0 0 16px; padding: 10px 12px 0; }
+.ms-press th { font: 400 11px var(--nd-heavy); letter-spacing: .04em; color: var(--skin-muted); }
+.ms-press .flag, .ms-press .catno { font-family: var(--font-nd-sans); }
+.ms-owned { font: 400 10px var(--nd-heavy); border-radius: 0; background: var(--skin-sticker); color: #111111; border: 2px solid var(--skin-border); }
+.ms-mkt-teaser { border-width: 2px; }
+@media (max-width: 760px) {
+  .ms-album-hero { grid-template-columns: 1fr; }
+  .ms-album-title { font-size: 44px; }
+  .ms-stat-strip { flex-wrap: wrap; }
+}
+.ms-mkt-teaser .hd { font: 400 11px var(--nd-heavy); letter-spacing: .04em; color: var(--skin-text); }
+.ms-btn { line-height: 36px; }
+.ms-btn.sm { line-height: 28px; }
+.ms-btn.nd-big { line-height: 44px; }
+.nd-box-tabs { overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 760px) { .ms-album-hero > div:last-child { order: -1; } }
