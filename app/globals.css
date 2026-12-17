@@ -875,3 +875,24 @@ a.zp-card-body:hover b { text-decoration: underline; }
 /* Box titles sit left, the link or status to the right */
 .zp-page .ms-bar { justify-content: flex-start; }
 .zp-page .ms-bar > :nth-child(2) { margin-left: auto; }
+
+/* Guestbook */
+.zp-gb { list-style: none; margin: 0; padding: 0; }
+.zp-gb li { padding: 10px 16px; border-bottom: 1px solid var(--skin-line); font-size: 14px; }
+.zp-gb p { margin: 2px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.zp-gb-head { display: flex; align-items: baseline; gap: 8px; }
+.zp-gb-head a { font-weight: 700; color: var(--skin-text); text-decoration: none; }
+.zp-gb-head a:hover { text-decoration: underline; }
+.zp-gb-when { font-family: var(--font-nd-mono, ui-monospace, monospace); font-size: 12px; color: var(--skin-muted); }
+.zp-gb-head button {
+  margin-left: auto; background: none; border: 0; padding: 4px 0; color: var(--skin-muted); cursor: pointer;
+  font: 12px var(--font-nd-mono, ui-monospace, monospace); text-decoration: underline;
+}
+.zp-gb-head button:hover { color: var(--skin-danger); }
+.zp-gb-form { margin: 0; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 6px; }
+.zp-gb-form label { font-size: 13px; font-weight: 700; }
+.zp-gb-form textarea { padding: 8px 10px; resize: vertical; min-height: 64px; }
+.zp-gb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.zp-gb-count { font-family: var(--font-nd-mono, ui-monospace, monospace); font-size: 12px; color: var(--skin-muted); }
+.zp-gb-form .zp-msg { margin: 0; }
+.zp-gb-signin { font-size: 14px; }

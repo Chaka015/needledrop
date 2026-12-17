@@ -15,12 +15,14 @@ import ProfileShareLink from "@/components/ProfileShareLink";
 import NowSpinningBox, { type LastSpin, type SpinAlbum } from "@/components/NowSpinningBox";
 import ProfileCollection, { type ShelfItem } from "@/components/ProfileCollection";
 import NewMixButton from "@/components/NewMixButton";
+import Guestbook from "@/components/Guestbook";
+import { GUESTBOOK_SHOWN } from "@/lib/guestbook";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { getSkin, skinToVars } from "@/lib/skins";
 import { refreshNowPlaying, type NowPlayingInfo } from "@/lib/spotify-server";
 import { SPOTIFY_ENABLED } from "@/lib/features";
 import { isOnAir, spinLengthMs } from "@/lib/nowSpinning";
-import { normaliseFormat, type ShelfFormat } from "@/lib/formats";
+import { normaliseFormat } from "@/lib/formats";
 
 interface ProfilePageProps {
   params: Promise<{ username: string }>;
@@ -95,6 +97,9 @@ const getProfileUser = cache((username: string) =>
   })
 );
 
+/** One clock reading per request, shared by every box that shows a time. */
+const requestTime = cache(() => Date.now());
+
 const getListenCount = cache((userId: string) =>
   prisma.listeningLog.count({ where: { userId, userDeleted: false } })
 );
@@ -150,7 +155,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const wanted = user.wantlist[0] ?? null;
 
   const [
-    totalMsResult, listensLogged, spinCounts, pressings, logFormats, crateMates, latestEntry, isFollowing, wantedOwners,
+    totalMsResult, listensLogged, spinCounts, pressings, logFormats, crateMates, latestEntry, isFollowing, wantedOwners, guestbook,
   ] = await Promise.all([
     prisma.listeningLog.aggregate({ where: { userId: user.id, userDeleted: false }, _sum: { durationMs: true } }),
     getListenCount(user.id),
@@ -183,6 +188,16 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
     wanted
       ? prisma.collection.count({ where: { albumId: wanted.albumId, userId: { not: user.id } } })
       : Promise.resolve(0),
+    // Null hides the box, e.g. in the minutes between deploy and the guestbook migration
+    Promise.all([
+      prisma.guestbookEntry.findMany({
+        where: { profileId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: GUESTBOOK_SHOWN,
+        select: { id: true, body: true, createdAt: true, authorId: true, author: { select: { username: true } } },
+      }),
+      prisma.guestbookEntry.count({ where: { profileId: user.id } }),
+    ]).catch(() => null),
   ]);
 
   const recordsOwned = user.collection.length;
@@ -314,7 +329,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
               album={nsAlbum}
               startedAt={nsStartedAt?.toISOString() ?? null}
               lengthMs={nsLengthMs}
-              serverNow={Date.now()}
+              serverNow={requestTime()}
               last5={last5}
               emptyText={isOwnProfile ? "Nothing on the platter yet. Drop the needle and it shows up here." : `${user.username} hasn't spun anything yet.`}
               emptySlot={isOwnProfile ? <QuickLogWidget /> : undefined}
@@ -441,6 +456,21 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
                   </dl>
                 )}
               </section>
+            )}
+            {guestbook && (
+              <Guestbook
+                username={user.username}
+                total={guestbook[1]}
+                serverNow={requestTime()}
+                mode={isOwnProfile ? "owner" : currentUser ? "signer" : "visitor"}
+                notes={guestbook[0].map((g) => ({
+                  id: g.id,
+                  body: g.body,
+                  createdAt: g.createdAt.toISOString(),
+                  author: g.author.username,
+                  canDelete: isOwnProfile || g.authorId === currentUser?.id,
+                }))}
+              />
             )}
           </aside>
         </div>

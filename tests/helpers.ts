@@ -17,6 +17,7 @@ export async function resetDb() {
   await prisma.albumRedirect.deleteMany();
   await prisma.barcodeLookup.deleteMany();
   await prisma.album.deleteMany();
+  await prisma.guestbookEntry.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.message.deleteMany();
   await prisma.follow.deleteMany();
