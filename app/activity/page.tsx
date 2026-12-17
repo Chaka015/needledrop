@@ -5,8 +5,12 @@ import ActivityFeed from "@/components/ActivityFeed";
 import Image from "next/image";
 import Link from "next/link";
 import type { FeedItem } from "@/components/ActivityFeed";
+import { getHotRightNow } from "@/lib/hot";
 
 export const metadata = { title: "Social" };
+
+// The fan columns the feed needs: never tokens or payment ids.
+const FEED_FAN = { id: true, username: true, avatarUrl: true } as const;
 
 export default async function ActivityPage() {
   const { userId: clerkId } = await auth();
@@ -14,7 +18,7 @@ export default async function ActivityPage() {
 
   const currentUser = await prisma.user.findUnique({
     where: { clerkId },
-    include: { following: true },
+    select: { id: true, username: true, following: { select: { followingId: true } } },
   });
 
   if (!currentUser) redirect("/");
@@ -28,6 +32,7 @@ export default async function ActivityPage() {
     where: { nowSpinning: { not: null }, nowSpinningAt: { gte: sixtyMinutesAgo } },
     orderBy: { nowSpinningAt: "desc" },
     take: 10,
+    select: { ...FEED_FAN, nowSpinning: true },
   });
   const liveAlbumIds = liveListeners.map((u) => u.nowSpinning).filter((id): id is string => !!id);
   const liveAlbums = liveAlbumIds.length > 0
@@ -50,13 +55,13 @@ export default async function ActivityPage() {
         where: { ...filter, userDeleted: false },
         orderBy: { playedAt: "desc" },
         take: LIMIT,
-        include: { user: true, album: true, spins: true },
+        include: { user: { select: FEED_FAN }, album: true, spins: true },
       }),
       prisma.collection.findMany({
         where: filter,
         orderBy: { addedAt: "desc" },
         take: LIMIT,
-        include: { user: true, album: true },
+        include: { user: { select: FEED_FAN }, album: true },
       }),
       prisma.follow.findMany({
         where: followerFilter,
@@ -68,17 +73,17 @@ export default async function ActivityPage() {
         },
       }),
       prisma.mix.findMany({
-        where: userIds ? { userId: { in: userIds } } : {},
+        where: { ...(userIds ? { userId: { in: userIds } } : {}), isPublic: true },
         orderBy: { createdAt: "desc" },
         take: LIMIT,
-        include: { user: true, _count: { select: { items: true } } },
+        include: { user: { select: FEED_FAN }, _count: { select: { items: true } } },
       }),
       prisma.spin.findMany({
         where: { ...(userIds ? { userId: { in: userIds } } : {}), log: { userDeleted: false } },
         orderBy: { createdAt: "desc" },
         take: LIMIT,
         include: {
-          user: true,
+          user: { select: FEED_FAN },
           log: { include: { album: true } },
         },
       }),
@@ -91,8 +96,9 @@ export default async function ActivityPage() {
             },
             orderBy: { createdAt: "desc" },
             take: 20,
+            select: { ...FEED_FAN, createdAt: true },
           })
-        : Promise.resolve([] as Awaited<ReturnType<typeof prisma.user.findMany>>),
+        : Promise.resolve([] as { id: string; username: string; avatarUrl: string | null; createdAt: Date }[]),
     ]);
 
     const items: FeedItem[] = [
@@ -151,14 +157,8 @@ export default async function ActivityPage() {
     return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 60);
   }
 
-  // Popular this week (top albums by listen count last 7 days)
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const popularAlbums = await prisma.album.findMany({
-    where: { logs: { some: { playedAt: { gte: sevenDaysAgo }, userDeleted: false } } },
-    include: { _count: { select: { logs: { where: { userDeleted: false } } } } },
-    orderBy: { logs: { _count: "desc" } },
-    take: 5,
-  });
+  // Hot right now: the same definition as the landing page (lib/hot.ts)
+  const popularAlbums = (await getHotRightNow({ limit: 5 })).map((h) => h.album);
 
   // User's wantlist for rail
   const wantlist = await prisma.wantlist.findMany({
@@ -180,7 +180,7 @@ export default async function ActivityPage() {
         <div className="ms-cols feed">
           {/* MAIN FEED */}
           <div>
-            <ActivityFeed friendItems={friendItems} globalItems={globalItems} />
+            <ActivityFeed friendItems={friendItems} globalItems={globalItems} followsNobody={followingIds.length === 0} />
           </div>
 
           {/* RIGHT RAIL */}

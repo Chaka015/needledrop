@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { SITE_HOST } from "@/lib/site";
+import { usernameProblem } from "@/lib/usernames";
 
 const C = {
   bg: "#2D2926",
@@ -25,12 +27,9 @@ export default function OnboardingPage() {
     e.preventDefault();
     setError("");
 
-    if (username.length < 3) {
-      setError("Username must be at least 3 characters.");
-      return;
-    }
-    if (!/^[a-zA-Z0-9_]+$/.test(username)) {
-      setError("Only letters, numbers, and underscores allowed.");
+    const problem = usernameProblem(username);
+    if (problem) {
+      setError(problem);
       return;
     }
 
@@ -48,7 +47,8 @@ export default function OnboardingPage() {
       return;
     }
 
-    router.push(`/${username}`);
+    router.push(`/${data.username ?? username}`);
+    router.refresh();
   }
 
   return (
@@ -64,7 +64,7 @@ export default function OnboardingPage() {
             className="flex items-center px-4 py-3 transition-colors duration-100"
             style={{ backgroundColor: C.surface, border: `1px solid ${C.border}` }}
           >
-            <span className="text-sm font-mono mr-1" style={{ color: C.subtle }}>needledrop.fm/</span>
+            <span className="text-sm font-mono mr-1" style={{ color: C.subtle }}>{SITE_HOST}/</span>
             <input
               type="text"
               value={username}

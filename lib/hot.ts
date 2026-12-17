@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 // Streaming logs never count toward it.
 
 export const HOT_WINDOW_DAYS = 7;
+/** A record needs at least this many spins in the window to chart. */
+export const HOT_MIN_SPINS = 2;
 
 const STREAMING_SOURCES = ["streaming", "spotify"];
 
@@ -39,7 +41,7 @@ export type HotAlbum = {
  * Albums with fewer than `minSpins` spins are left out, so a quiet week
  * shows a short list (or none) instead of a chart of 1s.
  */
-export async function getHotRightNow({ limit = 5, minSpins = 1 }: { limit?: number; minSpins?: number } = {}): Promise<HotAlbum[]> {
+export async function getHotRightNow({ limit = 5, minSpins = HOT_MIN_SPINS }: { limit?: number; minSpins?: number } = {}): Promise<HotAlbum[]> {
   const grouped = await prisma.listeningLog.groupBy({
     by: ["albumId"],
     where: { ...physicalSpinWhere, playedAt: { gte: daysAgo(HOT_WINDOW_DAYS) } },

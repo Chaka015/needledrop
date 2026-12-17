@@ -1,6 +1,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { normalizeUsername, usernameProblem } from "@/lib/usernames";
 
 export async function POST(req: Request) {
   const { userId: clerkId } = await auth();
@@ -9,28 +10,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { username } = await req.json();
-
-  if (!username || typeof username !== "string") {
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body.username !== "string") {
     return NextResponse.json({ error: "Invalid username" }, { status: 400 });
   }
 
-  if (username.length < 3 || username.length > 30) {
-    return NextResponse.json(
-      { error: "Username must be 3–30 characters." },
-      { status: 400 }
-    );
-  }
-
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
-    return NextResponse.json(
-      { error: "Only letters, numbers, and underscores allowed." },
-      { status: 400 }
-    );
+  const username = normalizeUsername(body.username);
+  const problem = usernameProblem(username);
+  if (problem) {
+    return NextResponse.json({ error: problem }, { status: 400 });
   }
 
   // Check availability
-  const existing = await prisma.user.findUnique({ where: { username } });
+  const existing = await prisma.user.findFirst({
+    where: { username: { equals: username, mode: "insensitive" } },
+    select: { clerkId: true },
+  });
   if (existing && existing.clerkId !== clerkId) {
     return NextResponse.json(
       { error: "That username is already taken." },

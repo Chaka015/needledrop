@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import LogListenModal from "./LogListenModal";
+import { useRouter } from "next/navigation";
 
 const C = {
   surface:       "var(--skin-surface)",
@@ -43,6 +44,7 @@ interface CollectionItem {
 }
 
 export default function CollectionGrid({ items }: { items: CollectionItem[] }) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recent");
   const [logTarget, setLogTarget] = useState<Album | null>(null);
@@ -95,7 +97,7 @@ export default function CollectionGrid({ items }: { items: CollectionItem[] }) {
         else next.delete(id);
         return next;
       });
-      setTimeout(() => window.location.reload(), 300);
+      router.refresh();
     }
     setFeaturing(null);
   }
@@ -186,7 +188,7 @@ export default function CollectionGrid({ items }: { items: CollectionItem[] }) {
       {logTarget && (
         <LogListenModal album={{ ...logTarget, albumTitle: logTarget.title }}
           onClose={() => setLogTarget(null)}
-          onSuccess={() => { setLogTarget(null); window.location.reload(); }} />
+          onSuccess={() => { setLogTarget(null); router.refresh(); }} />
       )}
     </div>
   );

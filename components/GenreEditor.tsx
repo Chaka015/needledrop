@@ -20,16 +20,23 @@ export default function GenreEditor({ albumId, initialGenres }: Props) {
   const [value, setValue] = useState(initialGenres.join(", "));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
 
   async function handleSave() {
     setSaving(true);
     const genres = value.split(",").map((g) => g.trim()).filter(Boolean);
-    await fetch(`/api/albums/${albumId}`, {
+    setError("");
+    const res = await fetch(`/api/albums/${albumId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ genres }),
-    });
+    }).catch(() => null);
     setSaving(false);
+    if (!res || !res.ok) {
+      const data = res ? await res.json().catch(() => ({})) : {};
+      setError(data.error ?? "Couldn't save. Try again.");
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -89,7 +96,7 @@ export default function GenreEditor({ albumId, initialGenres }: Props) {
         </button>
       </div>
       <div style={{ fontFamily: "var(--font-nd-mono)", fontSize: 10, color: C.subtle, marginTop: 4 }}>
-        Comma-separated · saved to analytics
+        {error || "Comma-separated · saved to analytics"}
       </div>
     </div>
   );

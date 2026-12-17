@@ -4,9 +4,15 @@ import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import LogListenModal from "./LogListenModal";
-import BarcodeScanner from "./BarcodeScanner";
+import dynamic from "next/dynamic";
 import { FanRow, type SearchFan } from "./SearchDropdown";
 import { SPOTIFY_ENABLED } from "@/lib/features";
+
+// The camera scanner (about 130 KB of barcode decoding) loads only on Scan.
+const BarcodeScanner = dynamic(() => import("./BarcodeScanner"), {
+  ssr: false,
+  loading: () => <div className="py-10 text-center text-xs font-mono" style={{ color: "var(--skin-subtle)" }}>Warming up the camera…</div>,
+});
 
 const C = {
   bg:            "var(--skin-bg)",

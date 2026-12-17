@@ -15,12 +15,22 @@ export async function POST(req: Request, { params }: Params) {
   if (mix.user.clerkId !== clerkId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (mix._count.items >= 50) return NextResponse.json({ error: "Mix is full (50 albums max)" }, { status: 400 });
 
-  const { collectionItemId } = await req.json();
-  const collItem = await prisma.collection.findUnique({
-    where: { id: collectionItemId },
-    include: { album: true },
+  const body = await req.json().catch(() => null);
+  const collectionItemId = typeof body?.collectionItemId === "string" ? body.collectionItemId : null;
+  if (!collectionItemId) return NextResponse.json({ error: "Missing collection item" }, { status: 400 });
+
+  // Mixes are made from your own shelf: the record must be in the mix owner's collection.
+  const collItem = await prisma.collection.findFirst({
+    where: { id: collectionItemId, userId: mix.userId },
+    select: { albumId: true },
   });
-  if (!collItem) return NextResponse.json({ error: "Collection item not found" }, { status: 404 });
+  if (!collItem) return NextResponse.json({ error: "That record isn't on your shelf" }, { status: 404 });
+
+  const already = await prisma.mixItem.findUnique({
+    where: { mixId_albumId: { mixId, albumId: collItem.albumId } },
+    select: { id: true },
+  });
+  if (already) return NextResponse.json({ error: "That record is already in this mix" }, { status: 409 });
 
   const position = mix._count.items + 1;
 

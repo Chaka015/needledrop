@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { mbFetch } from "@/lib/musicbrainz";
 
-const MB_HEADERS = { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" };
 
 export async function GET(req: Request) {
   // Signed-in fans only: this route spends NeedleDrop's shared API quota.
@@ -13,10 +13,9 @@ export async function GET(req: Request) {
   // Artist tags lookup: ?mbid=xxx returns top genre tags for the artist
   const mbid = searchParams.get("mbid");
   if (mbid) {
-    const res = await fetch(
-      `https://musicbrainz.org/ws/2/artist/${mbid}?inc=tags&fmt=json`,
-      { headers: MB_HEADERS, next: { revalidate: 86400 } }
-    );
+    if (!/^[0-9a-f-]{36}$/i.test(mbid)) return NextResponse.json({ tags: [] });
+    const res = await mbFetch(`/artist/${mbid}?inc=tags&fmt=json`, { revalidate: 86400 }).catch(() => null);
+    if (!res) return NextResponse.json({ tags: [] });
     if (!res.ok) return NextResponse.json({ tags: [] });
     const data = await res.json();
     const tags: string[] = (data.tags ?? [])
@@ -29,8 +28,8 @@ export async function GET(req: Request) {
   const q = searchParams.get("q");
   if (!q) return NextResponse.json({ results: [] });
 
-  const url = `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(q)}&fmt=json&limit=10`;
-  const res = await fetch(url, { headers: MB_HEADERS });
+  const res = await mbFetch(`/release/?query=${encodeURIComponent(q)}&fmt=json&limit=10`, { revalidate: 300 }).catch(() => null);
+  if (!res) return NextResponse.json({ results: [] }, { status: 502 });
 
   if (!res.ok) return NextResponse.json({ results: [] }, { status: res.status });
 

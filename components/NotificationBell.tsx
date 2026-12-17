@@ -28,9 +28,11 @@ export default function NotificationBell() {
   const ref = useRef<HTMLDivElement>(null);
 
   function fetchNotifications() {
+    // Offline or a server hiccup: keep what we have rather than throwing.
     fetch("/api/notifications")
-      .then((r) => r.json())
-      .then((data) => setNotifications(data.notifications ?? []));
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (data) setNotifications(data.notifications ?? []); })
+      .catch(() => {});
   }
 
   useEffect(() => {

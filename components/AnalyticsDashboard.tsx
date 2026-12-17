@@ -107,6 +107,31 @@ function VelocityChart({ data }: { data: { month: string; label: string; count: 
 
 type CollectionSortKey = "title" | "spinsInRange" | "totalSpins" | "lastSpunAt" | "rating";
 
+// Module level, not inside the table's render: a component defined during
+// render remounts on every sort, which loses keyboard focus on the header.
+function SortHeader({ label, sortKeyName, align, sortKey, sortDir, onSort }: {
+  label: string;
+  sortKeyName: CollectionSortKey;
+  align?: "left" | "right";
+  sortKey: CollectionSortKey;
+  sortDir: "asc" | "desc";
+  onSort: (key: CollectionSortKey) => void;
+}) {
+  const active = sortKey === sortKeyName;
+  return (
+    <button type="button" onClick={() => onSort(sortKeyName)}
+      style={{
+        display: "flex", alignItems: "center", gap: 4, justifyContent: align === "right" ? "flex-end" : "flex-start", width: "100%",
+        background: "none", border: "none", cursor: "pointer", padding: 0,
+        fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase",
+        color: active ? C.accent : C.subtle,
+      }}>
+      {label}
+      {active && <span style={{ fontSize: 9 }}>{sortDir === "asc" ? "↑" : "↓"}</span>}
+    </button>
+  );
+}
+
 function CollectionListeningTable({ records, summary, range }: { records: CollectionListeningRow[]; summary: CollectionListeningSummary; range: TimeRange }) {
   const [sortKey, setSortKey] = useState<CollectionSortKey>("spinsInRange");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -138,22 +163,6 @@ function CollectionListeningTable({ records, summary, range }: { records: Collec
   function formatDate(iso: string | null) {
     if (!iso) return "—";
     return new Date(iso).toLocaleDateString("default", { month: "short", day: "numeric", year: "numeric" });
-  }
-
-  function SortHeader({ label, sortKeyName, align }: { label: string; sortKeyName: CollectionSortKey; align?: "left" | "right" }) {
-    const active = sortKey === sortKeyName;
-    return (
-      <button onClick={() => toggleSort(sortKeyName)}
-        style={{
-          display: "flex", alignItems: "center", gap: 4, justifyContent: align === "right" ? "flex-end" : "flex-start", width: "100%",
-          background: "none", border: "none", cursor: "pointer", padding: 0,
-          fontFamily: "var(--font-nd-mono)", fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase",
-          color: active ? C.accent : C.subtle,
-        }}>
-        {label}
-        {active && <span style={{ fontSize: 9 }}>{sortDir === "asc" ? "↑" : "↓"}</span>}
-      </button>
-    );
   }
 
   return (
@@ -195,11 +204,11 @@ function CollectionListeningTable({ records, summary, range }: { records: Collec
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead style={{ position: "sticky", top: 0, backgroundColor: C.surface }}>
                   <tr style={{ borderBottom: `1px solid ${C.border}` }}>
-                    <th style={{ textAlign: "left", padding: "0 8px 8px 0" }}><SortHeader label="Album" sortKeyName="title" /></th>
-                    <th style={{ textAlign: "right", padding: "0 8px 8px", width: 60 }}><SortHeader label={range === "all" ? "Spins" : "Period"} sortKeyName="spinsInRange" align="right" /></th>
-                    <th style={{ textAlign: "right", padding: "0 8px 8px", width: 70 }}><SortHeader label="All-Time" sortKeyName="totalSpins" align="right" /></th>
-                    <th style={{ textAlign: "right", padding: "0 8px 8px", width: 92 }}><SortHeader label="Last Spun" sortKeyName="lastSpunAt" align="right" /></th>
-                    <th style={{ textAlign: "right", padding: "0 0 8px", width: 56 }}><SortHeader label="Rating" sortKeyName="rating" align="right" /></th>
+                    <th style={{ textAlign: "left", padding: "0 8px 8px 0" }}><SortHeader label="Album" sortKeyName="title" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} /></th>
+                    <th style={{ textAlign: "right", padding: "0 8px 8px", width: 60 }}><SortHeader label={range === "all" ? "Spins" : "Period"} sortKeyName="spinsInRange" align="right" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} /></th>
+                    <th style={{ textAlign: "right", padding: "0 8px 8px", width: 70 }}><SortHeader label="All-Time" sortKeyName="totalSpins" align="right" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} /></th>
+                    <th style={{ textAlign: "right", padding: "0 8px 8px", width: 92 }}><SortHeader label="Last Spun" sortKeyName="lastSpunAt" align="right" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} /></th>
+                    <th style={{ textAlign: "right", padding: "0 0 8px", width: 56 }}><SortHeader label="Rating" sortKeyName="rating" align="right" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} /></th>
                   </tr>
                 </thead>
                 <tbody>

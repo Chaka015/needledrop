@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { mbFetch } from "@/lib/musicbrainz";
 
 export const metadata = { title: "Market" };
 
@@ -23,7 +24,24 @@ const ROADMAP = [
   },
 ];
 
-export default function MarketPage() {
+// Real sleeves for the sample listings: look each album up on MusicBrainz
+// (cached for a week) and show its Cover Art Archive front. If the lookup
+// fails, the card falls back to the plain placeholder.
+async function sampleCover(title: string, artist: string): Promise<string | null> {
+  try {
+    const q = encodeURIComponent(`releasegroup:"${title}" AND artist:"${artist}" AND primarytype:album`);
+    const res = await mbFetch(`/release-group/?query=${q}&limit=1&fmt=json`, { revalidate: 604800 });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const id: string | undefined = data["release-groups"]?.[0]?.id;
+    return id ? `https://coverartarchive.org/release-group/${id}/front-250` : null;
+  } catch {
+    return null;
+  }
+}
+
+export default async function MarketPage() {
+  const covers = await Promise.all(PREVIEW_LISTINGS.map((l) => sampleCover(l.title, l.artist)));
   return (
     <div className="min-h-screen" style={{ backgroundColor: "var(--skin-bg)", color: "var(--skin-text)" }}>
       <div className="ms-page">
@@ -42,12 +60,8 @@ export default function MarketPage() {
             that actually cares about the music — not just the grade.
           </p>
 
-          {/* Waitlist */}
-          <div className="ms-waitlist">
-            <input type="email" placeholder="your@email.com" />
-            <button className="ms-btn fill">Notify me</button>
-          </div>
-          <p className="ms-waitcount">Join the waitlist — be first to list and buy</p>
+          {/* No waitlist box until there's somewhere for the email to go (decision D13). */}
+          <p className="ms-waitcount">We&apos;ll announce it on NeedleDrop first. Keep spinning.</p>
         </div>
 
         {/* Divider */}
@@ -68,14 +82,20 @@ export default function MarketPage() {
         </div>
 
         {/* Preview listings — intentionally locked */}
-        <div className="ms-mkt-div"><span>Preview — listings will look like this</span></div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 20, opacity: 0.55, pointerEvents: "none", userSelect: "none" }}>
+        <div className="ms-mkt-div"><span>Preview: sample listings, not real sellers</span></div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 20, opacity: 0.85, pointerEvents: "none", userSelect: "none" }}>
           {PREVIEW_LISTINGS.map((l, i) => (
             <div key={i} className="ms-box">
               <div style={{ padding: "16px 16px 0", display: "grid", placeItems: "center" }}>
-                <div style={{ width: 120, height: 120, background: "var(--skin-surface-raised)", borderRadius: 4, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <span style={{ fontFamily: "var(--font-nd-mono)", fontSize: 11, color: "var(--skin-subtle)" }}>cover</span>
-                </div>
+                {covers[i] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={covers[i]!} alt={`${l.title} by ${l.artist}`} width={120} height={120}
+                    style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 4, border: "1.5px solid var(--skin-border)", background: "var(--skin-surface-raised)" }} />
+                ) : (
+                  <div style={{ width: 120, height: 120, background: "var(--skin-surface-raised)", borderRadius: 4, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <span style={{ fontFamily: "var(--font-nd-mono)", fontSize: 11, color: "var(--skin-subtle)" }}>cover</span>
+                  </div>
+                )}
               </div>
               <div style={{ padding: "14px 16px 16px" }}>
                 <div style={{ fontFamily: "var(--font-nd-serif)", fontSize: 17, fontWeight: 600, lineHeight: 1.12, color: "var(--skin-text)" }}>{l.title}</div>
@@ -89,7 +109,7 @@ export default function MarketPage() {
                     <span style={{ fontSize: 15, verticalAlign: 4 }}>$</span>{l.price}
                   </div>
                   <div style={{ fontSize: 11.5, color: "var(--skin-muted)", textAlign: "right" }}>
-                    <div style={{ fontWeight: 700, color: "var(--skin-text)" }}>{l.seller}</div>
+                    <div style={{ fontWeight: 700, color: "var(--skin-text)" }}>{l.seller} <span style={{ fontWeight: 400 }}>(sample)</span></div>
                     <div>{l.pressing}</div>
                   </div>
                 </div>

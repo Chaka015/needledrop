@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 const C = {
   surface: "var(--skin-surface)",
@@ -13,37 +14,68 @@ const C = {
   accentHover: "var(--skin-accent-hover)",
 };
 
+interface Progress { imported: number; skipped: number; totalItems: number; done: boolean }
+
 export default function ImportDiscogs() {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [username, setUsername] = useState("");
-  const [result, setResult] = useState<{ imported: number; skipped: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState("");
+  const [resumePage, setResumePage] = useState<number | null>(null);
 
   async function handleImport() {
-    if (!username.trim()) {
+    const name = username.trim();
+    if (!name) {
       setError("Please enter your Discogs username.");
       return;
     }
     setLoading(true);
     setError("");
-    setResult(null);
 
-    const res = await fetch("/api/discogs/import", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ discogsUsername: username.trim() }),
-    });
+    // Carry on from where a stopped import left off, otherwise start fresh.
+    let page: number | null = resumePage ?? 1;
+    let imported = resumePage ? progress?.imported ?? 0 : 0;
+    let skipped = resumePage ? progress?.skipped ?? 0 : 0;
+    let totalItems = resumePage ? progress?.totalItems ?? 0 : 0;
+    setResumePage(null);
 
-    const data = await res.json();
+    while (page) {
+      let res: Response;
+      let data: {
+        error?: string; imported?: number; skipped?: number; totalItems?: number;
+        nextPage?: number | null; resumePage?: number;
+      };
+      try {
+        res = await fetch("/api/discogs/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ discogsUsername: name, page }),
+        });
+        data = await res.json();
+      } catch {
+        setError("Lost the connection. Your records so far are saved.");
+        setResumePage(page);
+        break;
+      }
 
-    if (!res.ok) {
-      setError(data.error ?? "Import failed.");
-    } else {
-      setResult(data);
-      setTimeout(() => window.location.reload(), 2000);
+      imported += data.imported ?? 0;
+      skipped += data.skipped ?? 0;
+      totalItems = data.totalItems ?? totalItems;
+
+      if (!res.ok) {
+        setProgress({ imported, skipped, totalItems, done: false });
+        setError(data.error ?? "Import failed.");
+        if (data.resumePage && data.resumePage > 1) setResumePage(data.resumePage);
+        break;
+      }
+
+      page = data.nextPage ?? null;
+      setProgress({ imported, skipped, totalItems, done: page === null });
     }
 
     setLoading(false);
+    router.refresh();
   }
 
   return (
@@ -52,7 +84,7 @@ export default function ImportDiscogs() {
         type="text"
         placeholder="Your Discogs username"
         value={username}
-        onChange={(e) => setUsername(e.target.value)}
+        onChange={(e) => { setUsername(e.target.value); setResumePage(null); }}
         disabled={loading}
         className="w-full px-3 py-2 text-xs font-mono"
         style={{
@@ -79,12 +111,24 @@ export default function ImportDiscogs() {
         onMouseEnter={(e) => !loading && (e.currentTarget.style.color = C.text)}
         onMouseLeave={(e) => !loading && (e.currentTarget.style.color = C.muted)}
       >
-        {loading ? "IMPORTING FROM DISCOGS... (THIS MAY TAKE A MINUTE)" : "↓ IMPORT FROM DISCOGS"}
+        {loading
+          ? progress && progress.totalItems > 0
+            ? `IMPORTING… ${Math.min(progress.imported + progress.skipped, progress.totalItems).toLocaleString()} OF ${progress.totalItems.toLocaleString()}`
+            : "IMPORTING FROM DISCOGS…"
+          : resumePage
+            ? "↻ CARRY ON IMPORTING"
+            : "↓ IMPORT FROM DISCOGS"}
       </button>
 
-      {result && (
-        <p className="text-xs font-mono" style={{ color: C.accent }}>
-          ✓ Imported {result.imported} new records, {result.skipped} already in collection. Reloading...
+      {progress?.done && (
+        <p className="text-xs font-mono" style={{ color: C.text }}>
+          ✓ {progress.imported.toLocaleString()} new {progress.imported === 1 ? "record" : "records"} on your shelf
+          {progress.skipped > 0 ? `, ${progress.skipped.toLocaleString()} already there` : ""}.
+        </p>
+      )}
+      {progress && !progress.done && !loading && progress.imported > 0 && (
+        <p className="text-xs font-mono" style={{ color: C.muted }}>
+          {progress.imported.toLocaleString()} records made it onto your shelf before we stopped.
         </p>
       )}
 

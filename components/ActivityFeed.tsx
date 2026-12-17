@@ -103,11 +103,14 @@ const FILTER_LABELS: { key: keyof FeedPreferences; label: string }[] = [
 export default function ActivityFeed({
   friendItems,
   globalItems,
+  followsNobody = false,
 }: {
   friendItems: FeedItem[];
   globalItems: FeedItem[];
+  /** A fan who follows nobody has an empty Following tab, so open on Community. */
+  followsNobody?: boolean;
 }) {
-  const [tab, setTab] = useState<"friends" | "community">("friends");
+  const [tab, setTab] = useState<"friends" | "community">(followsNobody ? "community" : "friends");
   const [prefs, setPrefs] = useState<FeedPreferences>(DEFAULT_PREFS);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [spinStates, setSpinStates] = useState<Record<string, { count: number; spun: boolean }>>(() => {
@@ -230,9 +233,20 @@ export default function ActivityFeed({
 
       {items.length === 0 ? (
         <div style={{ padding: 32, textAlign: "center", fontSize: 13, border: "1px dashed var(--skin-border)", color: "var(--skin-subtle)", fontFamily: "var(--font-nd-mono)" }}>
-          {tab === "friends"
-            ? "Nothing from fans you follow yet. Find some listeners!"
-            : "No activity yet."}
+          {tab === "friends" ? (
+            followsNobody ? (
+              <>
+                <p style={{ margin: "0 0 14px", lineHeight: 1.6 }}>
+                  You&apos;re not following anyone yet. Dig through what the community is spinning and follow a few shelves you like.
+                </p>
+                <button type="button" className="ms-btn sm" onClick={() => setTab("community")}>See the community</button>
+              </>
+            ) : (
+              "The fans you follow have been quiet lately. Check the Community tab for what everyone else is spinning."
+            )
+          ) : (
+            "Quiet in here so far. Log a spin and yours will be the first entry."
+          )}
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import LogListenModal from "./LogListenModal";
+import { useRouter } from "next/navigation";
 
 const C = {
   bg: "var(--skin-bg)",
@@ -28,6 +29,7 @@ interface DiscogsResult {
 }
 
 export default function AddToCollection() {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<DiscogsResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -152,7 +154,7 @@ export default function AddToCollection() {
         <LogListenModal
           album={logTarget}
           onClose={() => setLogTarget(null)}
-          onSuccess={() => { setLogTarget(null); window.location.reload(); }}
+          onSuccess={() => { setLogTarget(null); router.refresh(); }}
         />
       )}
     </div>

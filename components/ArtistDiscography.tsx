@@ -44,6 +44,7 @@ export interface DiscographyRelease {
   id: string;
   title: string;
   date?: string;
+  "first-release-date"?: string;
   "primary-type"?: string;
   "secondary-types"?: string[];
 }
@@ -66,7 +67,15 @@ function CoverImg({ mbid, title }: { mbid: string; title: string }) {
   );
 }
 
+function releaseDate(r: DiscographyRelease): string {
+  return r["first-release-date"] ?? r.date ?? "";
+}
+
+// Albums and EPs by default; singles, compilations, live and the rest behind "show everything".
+const MAIN_BUCKETS = new Set(["Album", "EP"]);
+
 export default function ArtistDiscography({ releases }: { releases: DiscographyRelease[] }) {
+  const [showAll, setShowAll] = useState(false);
   const grouped: Record<string, DiscographyRelease[]> = {};
   for (const r of releases) {
     const key = bucket(r);
@@ -74,8 +83,15 @@ export default function ArtistDiscography({ releases }: { releases: DiscographyR
     grouped[key].push(r);
   }
   for (const key of Object.keys(grouped)) {
-    grouped[key].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+    grouped[key].sort((a, b) => releaseDate(b).localeCompare(releaseDate(a)));
   }
+
+  const hasMain = [...MAIN_BUCKETS].some((k) => grouped[k]?.length);
+  const hiddenCount = BUCKETS
+    .filter((b) => !MAIN_BUCKETS.has(b.key))
+    .reduce((n, b) => n + (grouped[b.key]?.length ?? 0), 0);
+  // An artist with no albums or EPs (say, singles only) shows everything.
+  const showing = (key: string) => showAll || !hasMain || MAIN_BUCKETS.has(key);
 
   if (Object.keys(grouped).length === 0) {
     return (
@@ -85,7 +101,7 @@ export default function ArtistDiscography({ releases }: { releases: DiscographyR
 
   return (
     <>
-      {BUCKETS.filter((t) => grouped[t.key]?.length).map(({ key, label }) => (
+      {BUCKETS.filter((t) => grouped[t.key]?.length && showing(t.key)).map(({ key, label }) => (
         <div key={key} className="mb-8">
           <h3 className="text-xs font-mono uppercase tracking-widest mb-3" style={{ color: C.muted }}>{label}</h3>
           <div className="space-y-1">
@@ -100,8 +116,8 @@ export default function ArtistDiscography({ releases }: { releases: DiscographyR
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold truncate" style={{ color: C.text }}>{r.title}</div>
                   <div className="flex items-center gap-2 mt-0.5">
-                    {r.date && (
-                      <span className="text-xs font-mono" style={{ color: C.subtle }}>{r.date.slice(0, 4)}</span>
+                    {releaseDate(r) && (
+                      <span className="text-xs font-mono" style={{ color: C.subtle }}>{releaseDate(r).slice(0, 4)}</span>
                     )}
                     {(r["secondary-types"] ?? []).map((st) => (
                       <span key={st} className="text-xs font-mono px-1.5 py-0.5"
@@ -117,6 +133,16 @@ export default function ArtistDiscography({ releases }: { releases: DiscographyR
           </div>
         </div>
       ))}
+      {hasMain && hiddenCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          className="ms-btn sm"
+          aria-expanded={showAll}
+        >
+          {showAll ? "Albums and EPs only" : `Show everything (${hiddenCount} more: singles, live, compilations…)`}
+        </button>
+      )}
     </>
   );
 }

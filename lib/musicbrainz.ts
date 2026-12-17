@@ -1,7 +1,24 @@
-// MusicBrainz API helpers
+// MusicBrainz API client. Every call to musicbrainz.org goes through mbFetch,
+// so the User-Agent, rate-limit retries and caching rules live in one place.
+// MusicBrainz asks for "App/version ( contact )" and answers 503 when we go
+// faster than about one request a second.
 
-const MB_BASE = "https://musicbrainz.org/ws/2";
-const MB_HEADERS = { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" };
+import { SITE_URL } from "@/lib/site";
+import { fetchWithRetry, type ApiFetchOptions } from "@/lib/apiFetch";
+
+export const MB_BASE = "https://musicbrainz.org/ws/2";
+const MB_CONTACT = process.env.MUSICBRAINZ_CONTACT || SITE_URL;
+export const MB_USER_AGENT = `NeedleDrop/1.0 ( ${MB_CONTACT} )`;
+
+/**
+ * Fetch from MusicBrainz. Pass a full URL or a path under /ws/2
+ * (e.g. "/artist/<mbid>?fmt=json"). Retries 503/429 and network errors,
+ * honouring Retry-After. Throws only if every attempt failed on the network.
+ */
+export function mbFetch(pathOrUrl: string, opts: ApiFetchOptions = {}): Promise<Response> {
+  const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${MB_BASE}${pathOrUrl}`;
+  return fetchWithRetry(url, { "User-Agent": MB_USER_AGENT, Accept: "application/json" }, opts);
+}
 
 export interface MBArtist {
   id: string;
@@ -19,6 +36,8 @@ export interface MBRelease {
   id: string;
   title: string;
   date?: string;
+  /** Release groups carry this instead of date. */
+  "first-release-date"?: string;
   status?: string;
   "primary-type"?: string;
   "secondary-types"?: string[];
@@ -27,25 +46,10 @@ export interface MBRelease {
   "label-info"?: { label?: { name: string } }[];
 }
 
-async function mbFetch(url: string, retries = 2): Promise<Response | null> {
-  for (let i = 0; i <= retries; i++) {
-    try {
-      const res = await fetch(url, { headers: MB_HEADERS, next: { revalidate: 3600 } });
-      if (res.status === 429) {
-        // Rate limited — wait and retry
-        await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
-        continue;
-      }
-      return res;
-    } catch { /* network error — retry */ }
-  }
-  return null;
-}
-
 export async function fetchArtist(mbid: string): Promise<MBArtist | null> {
   try {
-    const res = await mbFetch(`${MB_BASE}/artist/${mbid}?inc=url-rels+tags&fmt=json`);
-    if (!res?.ok) return null;
+    const res = await mbFetch(`/artist/${mbid}?inc=url-rels+tags&fmt=json`, { revalidate: 3600 });
+    if (!res.ok) return null;
     return res.json();
   } catch { return null; }
 }
@@ -54,8 +58,8 @@ export async function fetchArtistReleases(mbid: string): Promise<MBRelease[]> {
   try {
     // Small delay so this doesn't fire simultaneously with fetchArtist
     await new Promise((r) => setTimeout(r, 300));
-    const res = await mbFetch(`${MB_BASE}/release-group?artist=${mbid}&limit=100&fmt=json`);
-    if (!res?.ok) return [];
+    const res = await mbFetch(`/release-group?artist=${mbid}&limit=100&fmt=json`, { revalidate: 3600 });
+    if (!res.ok) return [];
     const data = await res.json();
     return data["release-groups"] ?? [];
   } catch { return []; }
@@ -73,10 +77,7 @@ export interface MBArtistSearchResult {
 
 export async function searchArtists(query: string): Promise<MBArtistSearchResult[]> {
   try {
-    const res = await fetch(
-      `${MB_BASE}/artist?query=${encodeURIComponent(query)}&limit=5&fmt=json`,
-      { headers: MB_HEADERS, next: { revalidate: 300 } }
-    );
+    const res = await mbFetch(`/artist?query=${encodeURIComponent(query)}&limit=5&fmt=json`, { revalidate: 300 });
     if (!res.ok) return [];
     const data = await res.json();
     return data.artists ?? [];

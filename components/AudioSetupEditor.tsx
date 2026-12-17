@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 const C = {
   surface:       "var(--skin-surface)",
@@ -22,6 +23,7 @@ interface AudioSetup {
 }
 
 export default function AudioSetupEditor({ initial }: { initial: AudioSetup | null }) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [turntable, setTurntable] = useState(initial?.turntable ?? "");
   const [preamp, setPreamp] = useState(initial?.preamp ?? "");
@@ -55,7 +57,7 @@ export default function AudioSetupEditor({ initial }: { initial: AudioSetup | nu
 
     setSaving(false);
     setEditing(false);
-    window.location.reload();
+    router.refresh();
   }
 
   const hasSetup = initial?.turntable || initial?.preamp || initial?.speakers;

@@ -8,6 +8,8 @@ import AlbumActions from "@/components/AlbumActions";
 import AlbumTabsClient from "@/components/AlbumTabsClient";
 import GenreEditor from "@/components/GenreEditor";
 import AddToDatabaseTrigger from "@/components/AddToDatabaseTrigger";
+import { mbFetch } from "@/lib/musicbrainz";
+import { discogsConfigured, discogsFetch } from "@/lib/discogs";
 
 interface Props {
   params: Promise<{ discogsId: string }>;
@@ -47,10 +49,7 @@ interface MBRelease { media?: MBMedium[]; "artist-credit"?: { artist: { id: stri
 
 async function fetchMBTracklist(mbid: string): Promise<MBTrack[]> {
   try {
-    const res = await fetch(
-      `https://musicbrainz.org/ws/2/release/${mbid}?inc=recordings&fmt=json`,
-      { headers: { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" }, next: { revalidate: 86400 } }
-    );
+    const res = await mbFetch(`/release/${mbid}?inc=recordings&fmt=json`, { revalidate: 86400 });
     if (!res.ok) return [];
     const data: MBRelease = await res.json();
     return data.media?.flatMap((m) => m.tracks) ?? [];
@@ -65,10 +64,7 @@ async function fetchMBTracklistBySearch(
 ): Promise<{ tracks: MBTrack[]; mbid: string | null }> {
   try {
     const q = encodeURIComponent(`release:"${title}" AND artist:"${artist}"`);
-    const searchRes = await fetch(
-      `https://musicbrainz.org/ws/2/release/?query=${q}&limit=1&fmt=json`,
-      { headers: { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" }, next: { revalidate: 86400 } }
-    );
+    const searchRes = await mbFetch(`/release/?query=${q}&limit=1&fmt=json`, { revalidate: 86400 });
     if (!searchRes.ok) return { tracks: [], mbid: null };
     const searchData = await searchRes.json();
     const releaseId: string | undefined = searchData.releases?.[0]?.id;
@@ -92,23 +88,21 @@ interface DiscogsVersion {
 async function fetchDiscogsVersions(discogsId: string): Promise<DiscogsVersion[]> {
   if (!discogsId.match(/^\d+$/)) return [];
   try {
-    const DISCOGS_TOKEN = process.env.DISCOGS_TOKEN;
-    const url = `https://api.discogs.com/masters/${discogsId}/versions?per_page=25`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Discogs token=${DISCOGS_TOKEN}`, "User-Agent": "NeedleDrop/1.0" },
-      next: { revalidate: 86400 },
-    });
+    const res = await discogsFetch(`/masters/${discogsId}/versions?per_page=25`, { revalidate: 86400 });
     if (!res.ok) return [];
     const data = await res.json();
     return (data.versions ?? []).slice(0, 25);
   } catch { return []; }
 }
 
+// The fan columns a public page may load: never tokens or payment ids.
+const PUBLIC_FAN = { id: true, username: true, avatarUrl: true, nowSpinning: true } as const;
+
 // Reusable include block so we don't repeat it in two places
 const ALBUM_INCLUDES = {
-  logs: { where: { userDeleted: false }, orderBy: { playedAt: "desc" as const }, include: { user: true, spins: true } },
-  collection: { include: { user: true } },
-  wantlist: { include: { user: true } },
+  logs: { where: { userDeleted: false }, orderBy: { playedAt: "desc" as const }, include: { user: { select: PUBLIC_FAN }, spins: true } },
+  collection: { include: { user: { select: PUBLIC_FAN } } },
+  wantlist: { include: { user: { select: PUBLIC_FAN } } },
   comments: {
     where: { parentId: null, deleted: false },
     orderBy: { createdAt: "desc" as const },
@@ -128,18 +122,13 @@ const ALBUM_INCLUDES = {
   },
 };
 
-const MB_HEADERS = { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" };
-
 // Resolve a Spotify album ID → MB release via MusicBrainz URL lookup,
 // then upsert the album record from MB data. Used as fallback when
 // Spotify credentials aren't available.
 async function ensureSpotifyAlbumViaMB(discogsId: string, spotifyId: string): Promise<void> {
   try {
     const spotifyUrl = `https://open.spotify.com/album/${spotifyId}`;
-    const urlRes = await fetch(
-      `https://musicbrainz.org/ws/2/url?resource=${encodeURIComponent(spotifyUrl)}&inc=release-rels&fmt=json`,
-      { headers: MB_HEADERS, next: { revalidate: 86400 } }
-    );
+    const urlRes = await mbFetch(`/url?resource=${encodeURIComponent(spotifyUrl)}&inc=release-rels&fmt=json`, { revalidate: 86400 });
     if (!urlRes.ok) return;
     const urlData = await urlRes.json();
     const releaseId: string | undefined = urlData.relations?.find(
@@ -147,10 +136,7 @@ async function ensureSpotifyAlbumViaMB(discogsId: string, spotifyId: string): Pr
     )?.release?.id;
     if (!releaseId) return;
 
-    const relRes = await fetch(
-      `https://musicbrainz.org/ws/2/release/${releaseId}?inc=artist-credits+release-groups&fmt=json`,
-      { headers: MB_HEADERS, next: { revalidate: 86400 } }
-    );
+    const relRes = await mbFetch(`/release/${releaseId}?inc=artist-credits+release-groups&fmt=json`, { revalidate: 86400 });
     if (!relRes.ok) return;
     const rel = await relRes.json();
 
@@ -227,10 +213,7 @@ async function ensureMBAlbum(discogsId: string): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 1100 * attempt));
     try {
-      const rgRes = await fetch(
-        `https://musicbrainz.org/ws/2/release-group/${mbid}?inc=artist-credits&fmt=json`,
-        { headers: { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" }, next: { revalidate: 86400 } }
-      );
+      const rgRes = await mbFetch(`/release-group/${mbid}?inc=artist-credits&fmt=json`, { revalidate: 86400 });
       if (rgRes.status === 429) continue; // rate-limited — wait and retry
       if (!rgRes.ok) return;
       const rg = await rgRes.json();
@@ -259,12 +242,8 @@ async function ensureMBAlbum(discogsId: string): Promise<void> {
 async function ensureDiscogsAlbum(discogsId: string): Promise<void> {
   if (!/^\d+$/.test(discogsId)) return;
   try {
-    const token = process.env.DISCOGS_TOKEN;
-    if (!token) return;
-    const res = await fetch(`https://api.discogs.com/masters/${discogsId}`, {
-      headers: { Authorization: `Discogs token=${token}`, "User-Agent": "NeedleDrop/1.0" },
-      next: { revalidate: 86400 },
-    });
+    if (!discogsConfigured()) return;
+    const res = await discogsFetch(`/masters/${discogsId}`, { revalidate: 86400 });
     if (!res.ok) return;
     const data = await res.json();
     const title      = data.title ?? "Unknown Album";
@@ -317,10 +296,7 @@ async function deriveSearchQuery(discogsId: string): Promise<string> {
   if (discogsId.toLowerCase().startsWith("mb:")) {
     const mbid = discogsId.slice(3);
     try {
-      const res = await fetch(
-        `https://musicbrainz.org/ws/2/release-group/${mbid}?inc=artist-credits&fmt=json`,
-        { headers: { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" }, next: { revalidate: 3600 } }
-      );
+      const res = await mbFetch(`/release-group/${mbid}?inc=artist-credits&fmt=json`, { revalidate: 3600 });
       if (!res.ok) throw new Error("mb fail");
       const data = await res.json();
       const artist = (data["artist-credit"]?.[0]?.artist?.name ?? "").trim();
@@ -331,12 +307,8 @@ async function deriveSearchQuery(discogsId: string): Promise<string> {
 
   if (/^\d+$/.test(discogsId)) {
     try {
-      const token = process.env.DISCOGS_TOKEN;
-      if (!token) throw new Error("no token");
-      const res = await fetch(`https://api.discogs.com/masters/${discogsId}`, {
-        headers: { Authorization: `Discogs token=${token}`, "User-Agent": "NeedleDrop/1.0" },
-        next: { revalidate: 3600 },
-      });
+      if (!discogsConfigured()) throw new Error("no token");
+      const res = await discogsFetch(`/masters/${discogsId}`, { revalidate: 3600 });
       if (!res.ok) throw new Error("discogs fail");
       const data = await res.json();
       const artist = (data.artists?.[0]?.name ?? "").replace(/\s*\(\d+\)$/, "").trim();
@@ -485,10 +457,7 @@ export default async function AlbumPage({ params, searchParams }: Props) {
   if (!album.artistMbid) {
     try {
       const q = encodeURIComponent(`artist:"${album.artist}"`);
-      const res = await fetch(
-        `https://musicbrainz.org/ws/2/artist?query=${q}&limit=5&fmt=json`,
-        { headers: { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" }, next: { revalidate: 86400 } }
-      );
+      const res = await mbFetch(`/artist?query=${q}&limit=5&fmt=json`, { revalidate: 86400 });
       if (res.ok) {
         const data = await res.json();
         // Prefer artists (not labels/etc) with a high score
@@ -523,10 +492,7 @@ export default async function AlbumPage({ params, searchParams }: Props) {
   const effectiveMbid = album.mbid ?? trackResult.mbid;
   if (album.genres.length === 0 && effectiveMbid) {
     try {
-      const gRes = await fetch(
-        `https://musicbrainz.org/ws/2/release/${effectiveMbid}?inc=genres&fmt=json`,
-        { headers: { "User-Agent": "NeedleDrop/1.0 (needledrop.app)" }, next: { revalidate: 86400 } }
-      );
+      const gRes = await mbFetch(`/release/${effectiveMbid}?inc=genres&fmt=json`, { revalidate: 86400 });
       if (gRes.ok) {
         const gData = await gRes.json();
         const fetchedGenres: string[] = (gData.genres ?? [])

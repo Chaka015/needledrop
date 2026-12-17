@@ -13,9 +13,11 @@ export default function MessageBadge() {
   const [count, setCount] = useState(0);
 
   function fetchCount() {
+    // Offline or a server hiccup: keep the last count rather than throwing.
     fetch("/api/messages/unread")
-      .then((r) => r.json())
-      .then((d) => setCount(d.count ?? 0));
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setCount(d.count ?? 0); })
+      .catch(() => {});
   }
 
   useEffect(() => {

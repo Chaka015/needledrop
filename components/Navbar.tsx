@@ -5,11 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { SignOutButton } from "@clerk/nextjs";
-import NowSpinningModal from "./NowSpinningModal";
-import AddModal from "./AddModal";
+import dynamic from "next/dynamic";
 import NotificationBell from "./NotificationBell";
 import MessageBadge from "./MessageBadge";
 import SearchDropdown from "./SearchDropdown";
+
+// The log and add sheets (and the barcode scanner inside them) load only when
+// a fan opens them, so they don't weigh down every page.
+const NowSpinningModal = dynamic(() => import("./NowSpinningModal"), { ssr: false });
+const AddModal = dynamic(() => import("./AddModal"), { ssr: false });
 
 interface NavbarProps {
   username?: string | null;
@@ -240,7 +244,7 @@ export default function Navbar({ username, avatarUrl, nowSpinning, spotifyConnec
       {showNowSpinning && (
         <NowSpinningModal
           onClose={() => setShowNowSpinning(false)}
-          onSuccess={() => { setShowNowSpinning(false); window.location.reload(); }}
+          onSuccess={() => { setShowNowSpinning(false); router.refresh(); }}
         />
       )}
     </>

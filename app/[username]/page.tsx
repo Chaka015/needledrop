@@ -13,7 +13,6 @@ import TopFiveGrid from "@/components/TopFiveGrid";
 import FollowButton from "@/components/FollowButton";
 import MessageButton from "@/components/MessageButton";
 import MixesList from "@/components/MixesList";
-import SkinApplicator from "@/components/SkinApplicator";
 import FlipCounter from "@/components/FlipCounter";
 import QuickLogWidget from "@/components/QuickLogWidget";
 import ProfileShareLink from "@/components/ProfileShareLink";
@@ -40,10 +39,20 @@ const C = {
 
 
 // cache(): generateMetadata and the page share one query per request.
+// select, not include: a public page never loads tokens or payment ids.
 const getProfileUser = cache((username: string) =>
   prisma.user.findUnique({
     where: { username },
-    include: {
+    select: {
+      id: true,
+      username: true,
+      bio: true,
+      avatarUrl: true,
+      createdAt: true,
+      skin: true,
+      nowSpinning: true,
+      nowSpinningAt: true,
+      spotifyConnected: true,
       audioSetup: true,
       followers: true,
       following: true,
@@ -122,11 +131,13 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const currentUser = clerkId
     ? await prisma.user.findUnique({
         where: { clerkId },
-        include: { following: { select: { followingId: true } } },
+        select: { id: true, following: { select: { followingId: true } } },
       })
     : null;
 
   const isOwnProfile = currentUser?.id === user.id;
+  // Private mixes show only on their owner's own profile.
+  const mixes = isOwnProfile ? user.mixes : user.mixes.filter((m) => m.isPublic);
   const isFollowing = currentUser && !isOwnProfile
     ? currentUser.following.some((f) => f.followingId === user.id)
     : false;
@@ -218,8 +229,8 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const firstName = user.username;
 
   return (
+    // The owner's skin dresses the profile body only; the nav keeps the viewer's own skin (decision D7).
     <div className="min-h-screen" style={{ ...skinVars as React.CSSProperties, backgroundColor: C.bg, color: C.text }}>
-      <SkinApplicator vars={skinVars as Record<string, string>} />
 
       <div className="ms-page profile">
 
@@ -241,7 +252,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
             </span>
           </div>
           <div className="ms-odo-cell">
-            <div className="k">Following / Fans</div>
+            <div className="k">Fans</div>
             <OdometerCell value={user.followers.length} />
           </div>
         </div>
@@ -463,14 +474,14 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
             )}
 
             {/* Mixes + Wantlist side by side */}
-            {(user.mixes.length > 0 || user.wantlist.length > 0) && (
-              <div className={`ms-pair${user.mixes.length > 0 && user.wantlist.length > 0 ? " two" : ""}`}>
+            {(mixes.length > 0 || user.wantlist.length > 0) && (
+              <div className={`ms-pair${mixes.length > 0 && user.wantlist.length > 0 ? " two" : ""}`}>
                 {/* Mixes */}
-                {user.mixes.length > 0 && (
+                {mixes.length > 0 && (
                   <div className="ms-box">
-                    <div className="ms-bar">Mixes <span className="cta">{user.mixes.length} total</span></div>
+                    <div className="ms-bar">Mixes <span className="cta">{mixes.length} total</span></div>
                     <div>
-                      {user.mixes.slice(0, 5).map((m) => (
+                      {mixes.slice(0, 5).map((m) => (
                         <Link key={m.id} href={`/${username}/mixes/${m.id}`} className="ms-mix" style={{ textDecoration: "none" }}>
                           <div style={{ display: "flex", flexShrink: 0 }}>
                             {m.items.slice(0, 3).map((item, i) => (
